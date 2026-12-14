@@ -1,0 +1,6 @@
+{
+  "_readme": "The only place the legal identity of the business is set. Fill in all three, then rebuild. While any is empty the Terms and Privacy pages show a marked placeholder and the build prints a warning. Do not guess: use the registered details.",
+  "companyName": "",
+  "registeredAddress": "",
+  "governingLaw": ""
+}

@@ -341,6 +341,13 @@ export const tl: Dict = {
       panelTitle2: 'unang match mo.',
       panelStep1: 'Gumawa ng account',
       panelStep2: 'Tungkol sa\'yo',
+      ageError: 'Dapat 18 taong gulang ka o higit pa para magamit ang FilWest.',
+      agreeA: 'Ako ay 18 taong gulang o higit pa at sumasang-ayon ako sa ',
+      agreeTerms: 'Terms of Service',
+      agreeB: ' at sa ',
+      agreePrivacy: 'Privacy Policy',
+      agreeC: '.',
+      agreeError: 'Pakikumpirma na 18 taong gulang ka o higit pa at sumasang-ayon ka sa Terms at Privacy Policy.',
       panelNote: 'Hindi kailanman makikita ng ibang member ang password mo.',
     },
     errors: {

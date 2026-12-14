@@ -1,7 +1,7 @@
 import React from 'react';
 import { Icon, BrandMark } from '../icons';
-import { signUpEmail, signInGoogle, sendVerification } from '../../lib/auth';
-import { saveProfile, getProfile } from '../../lib/profiles';
+import { signUpEmail, signInGoogle, sendVerification, watchAuth } from '../../lib/auth';
+import { saveProfile, getProfile, parseAdultAge, needsOnboarding, MIN_AGE, MAX_AGE, type Profile } from '../../lib/profiles';
 import { uploadProfileImage } from '../../lib/storage';
 import { INTEREST_OPTIONS, COUNTRY_OPTIONS, LOOKING_FOR_OPTIONS } from '../../lib/constants';
 import { t, localizePath, type Lang, type Dict } from '../../i18n';
@@ -21,6 +21,10 @@ export default function SignupWizard({ lang = 'en' }: { lang?: Lang }) {
   const [password, setPassword] = React.useState('');
   const [age, setAge] = React.useState('');
   const [gender, setGender] = React.useState<Gender>('female');
+  const [agreed, setAgreed] = React.useState(false);
+  // True when step 2 must also collect name, age and gender: Google sign-in
+  // skips step 1, and members sent back from the app have gaps to fill.
+  const [askIdentity, setAskIdentity] = React.useState(false);
 
   // Step 2 (profile)
   const [city, setCity] = React.useState('');
@@ -42,9 +46,44 @@ export default function SignupWizard({ lang = 'en' }: { lang?: Lang }) {
     });
   };
 
+  // Carry what we already know about a member into the form.
+  const prefill = (p: Profile | null, fallbackName = '') => {
+    setFirstName((p?.name && p.name !== 'New member' ? p.name : '') || fallbackName);
+    if (parseAdultAge(p?.age) !== null) setAge(String(p!.age));
+    if (p?.gender) setGender(p.gender);
+    if (p?.city) setCity(p.city);
+    if (p?.country && COUNTRY_OPTIONS.includes(p.country)) setCountry(p.country);
+    if (p?.bio) setBio(p.bio);
+    if (p?.lookingFor && LOOKING_FOR_OPTIONS.includes(p.lookingFor)) setLookingFor(p.lookingFor);
+    if (p?.interests?.length) setInterests(p.interests);
+  };
+
+  // /signup?complete=1: a signed-in member whose profile has no name or no
+  // adult age (see useProfileGate) finishes it here.
+  React.useEffect(() => {
+    if (!new URLSearchParams(window.location.search).has('complete')) return;
+    let unsub = () => {};
+    try {
+      unsub = watchAuth(async (user) => {
+        unsub();
+        if (!user) return;
+        const existing = await getProfile(user.uid).catch(() => null);
+        if (existing && !needsOnboarding(existing)) { window.location.href = '/app'; return; }
+        prefill(existing, user.displayName?.split(' ')[0] || '');
+        setAskIdentity(true);
+        setStep(2);
+      });
+    } catch {}
+    return () => unsub();
+  }, []);
+
   const submit1 = async (e: React.FormEvent) => {
     e.preventDefault();
     setErr(null);
+    // Checked before any account exists: nobody under 18 gets a login.
+    const adultAge = parseAdultAge(age);
+    if (adultAge === null) { setErr(S.ageError); return; }
+    if (!agreed) { setErr(S.agreeError); return; }
     setBusy(true);
     try {
       const user = await signUpEmail(email.trim(), password);
@@ -52,7 +91,7 @@ export default function SignupWizard({ lang = 'en' }: { lang?: Lang }) {
       sendVerification(user).catch(() => {});
       await saveProfile(user.uid, {
         name: firstName.trim(),
-        age: Number(age) || undefined,
+        age: adultAge,
         gender,
         verified: false,
       });
@@ -67,6 +106,10 @@ export default function SignupWizard({ lang = 'en' }: { lang?: Lang }) {
   const submit2 = async (e: React.FormEvent) => {
     e.preventDefault();
     setErr(null);
+    const adultAge = parseAdultAge(age);
+    if (adultAge === null) { setErr(S.ageError); return; }
+    if (!firstName.trim()) { setErr(d.auth.errors.profileSave); return; }
+    if (askIdentity && !agreed) { setErr(S.agreeError); return; }
     setBusy(true);
     try {
       const { currentUser } = await import('../../lib/auth');
@@ -81,7 +124,7 @@ export default function SignupWizard({ lang = 'en' }: { lang?: Lang }) {
       }
       await saveProfile(u.uid, {
         name: firstName.trim(),
-        age: Number(age) || undefined,
+        age: adultAge,
         gender,
         city: city.trim(),
         country,
@@ -108,18 +151,27 @@ export default function SignupWizard({ lang = 'en' }: { lang?: Lang }) {
 
   const googleSignup = async () => {
     setErr(null);
+    if (!agreed) { setErr(S.agreeError); return; }
     setBusy(true);
     try {
       const user = await signInGoogle();
       // Returning members (e.g. mobile signups) already have a profile —
       // rewriting `verified` on an existing doc is rejected by the rules.
       const existing = await getProfile(user.uid);
+      if (existing && !needsOnboarding(existing) && existing.profileCompleted) {
+        window.location.href = '/app';
+        return;
+      }
+      const googleName = user.displayName?.split(' ')[0] || '';
       if (!existing) {
         await saveProfile(user.uid, {
-          name: user.displayName?.split(' ')[0] || 'New member',
+          name: googleName || 'New member',
           verified: false,
         });
       }
+      // Google gives us no age or gender, so step 2 asks for them.
+      prefill(existing, googleName);
+      setAskIdentity(true);
       setStep(2);
     } catch (e: any) {
       setErr(humanizeAuthError(e, d));
@@ -142,32 +194,42 @@ export default function SignupWizard({ lang = 'en' }: { lang?: Lang }) {
         {step === 1 && (
           <form onSubmit={submit1} className="flex flex-col gap-3.5">
             <div className="field">
-              <label>{S.firstName}</label>
-              <input required value={firstName} onChange={(e) => setFirstName(e.target.value)} />
+              <label htmlFor="su-name">{S.firstName}</label>
+              <input id="su-name" required autoComplete="given-name" value={firstName} onChange={(e) => setFirstName(e.target.value)} />
             </div>
             <div className="field">
-              <label>{S.email}</label>
-              <input required type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+              <label htmlFor="su-email">{S.email}</label>
+              <input id="su-email" required type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
             </div>
             <div className="field">
-              <label>{S.password}</label>
-              <input required type="password" minLength={6} autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+              <label htmlFor="su-password">{S.password}</label>
+              <input id="su-password" required type="password" minLength={6} autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div className="field">
-                <label>{S.age}</label>
-                <input required type="number" min={18} max={100} value={age} onChange={(e) => setAge(e.target.value)} />
+                <label htmlFor="su-age">{S.age}</label>
+                <input id="su-age" required type="number" inputMode="numeric" min={MIN_AGE} max={MAX_AGE} value={age} onChange={(e) => setAge(e.target.value)} />
               </div>
               <div className="field">
-                <label>{S.iAmA}</label>
-                <select value={gender} onChange={(e) => setGender(e.target.value as Gender)}>
+                <label htmlFor="su-gender">{S.iAmA}</label>
+                <select id="su-gender" value={gender} onChange={(e) => setGender(e.target.value as Gender)}>
                   <option value="female">{S.woman}</option>
                   <option value="male">{S.man}</option>
                   <option value="other">{S.other}</option>
                 </select>
               </div>
             </div>
-            {err && <div className="text-sm px-3 py-2 rounded-lg" style={{ background: 'rgba(255,20,147,0.08)', color: 'var(--coral)' }}>{err}</div>}
+            <label className="flex items-start gap-2.5 text-[13px] leading-snug text-ink-soft cursor-pointer">
+              <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} className="mt-0.5 h-4 w-4 shrink-0 accent-[#FF1493]" />
+              <span>
+                {S.agreeA}
+                <a href="/terms" target="_blank" rel="noopener" className="text-coral font-semibold underline underline-offset-2">{S.agreeTerms}</a>
+                {S.agreeB}
+                <a href="/privacy" target="_blank" rel="noopener" className="text-coral font-semibold underline underline-offset-2">{S.agreePrivacy}</a>
+                {S.agreeC}
+              </span>
+            </label>
+            {err && <div role="alert" className="text-sm px-3 py-2 rounded-lg" style={{ background: 'rgba(255,20,147,0.08)', color: 'var(--coral)' }}>{err}</div>}
             <button type="submit" disabled={busy} className="btn btn-primary btn-lg justify-center disabled:opacity-60">
               {busy ? S.busy1 : S.cta1} <Icon.Arrow />
             </button>
@@ -180,55 +242,91 @@ export default function SignupWizard({ lang = 'en' }: { lang?: Lang }) {
 
         {step === 2 && (
           <form onSubmit={submit2} className="flex flex-col gap-3.5">
+            {askIdentity && (
+              <>
+                <div className="field">
+                  <label htmlFor="su2-name">{S.firstName}</label>
+                  <input id="su2-name" required value={firstName} onChange={(e) => setFirstName(e.target.value)} />
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="field">
+                    <label htmlFor="su2-age">{S.age}</label>
+                    <input id="su2-age" required type="number" inputMode="numeric" min={MIN_AGE} max={MAX_AGE} value={age} onChange={(e) => setAge(e.target.value)} />
+                  </div>
+                  <div className="field">
+                    <label htmlFor="su2-gender">{S.iAmA}</label>
+                    <select id="su2-gender" value={gender} onChange={(e) => setGender(e.target.value as Gender)}>
+                      <option value="female">{S.woman}</option>
+                      <option value="male">{S.man}</option>
+                      <option value="other">{S.other}</option>
+                    </select>
+                  </div>
+                </div>
+              </>
+            )}
             <div className="grid grid-cols-2 gap-3">
               <div className="field">
-                <label>{S.city}</label>
-                <input value={city} onChange={(e) => setCity(e.target.value)} placeholder={S.cityPh} />
+                <label htmlFor="su-city">{S.city}</label>
+                <input id="su-city" value={city} onChange={(e) => setCity(e.target.value)} placeholder={S.cityPh} />
               </div>
               <div className="field">
-                <label>{S.country}</label>
-                <select value={country} onChange={(e) => setCountry(e.target.value)}>
+                <label htmlFor="su-country">{S.country}</label>
+                <select id="su-country" value={country} onChange={(e) => setCountry(e.target.value)}>
                   {COUNTRY_OPTIONS.map((c) => <option key={c} value={c}>{d.options.countries[c] || c}</option>)}
                 </select>
               </div>
             </div>
             <div className="field">
-              <label>{S.lookingFor}</label>
-              <select value={lookingFor} onChange={(e) => setLookingFor(e.target.value)}>
+              <label htmlFor="su-looking">{S.lookingFor}</label>
+              <select id="su-looking" value={lookingFor} onChange={(e) => setLookingFor(e.target.value)}>
                 {LOOKING_FOR_OPTIONS.map((o) => <option key={o} value={o}>{d.options.lookingFor[o] || o}</option>)}
               </select>
             </div>
             <div className="field">
-              <label>{S.bioLabel}</label>
-              <textarea rows={3} value={bio} onChange={(e) => setBio(e.target.value)} placeholder={S.bioPh} />
+              <label htmlFor="su-bio">{S.bioLabel}</label>
+              <textarea id="su-bio" rows={3} maxLength={500} value={bio} onChange={(e) => setBio(e.target.value)} placeholder={S.bioPh} />
             </div>
             <div className="field">
-              <label>{S.photoLabel}</label>
+              <label htmlFor="su-photo">{S.photoLabel}</label>
               <div className="flex items-center gap-3 mt-1">
                 {photoPreview && (
                   <img src={photoPreview} alt="" className="w-14 h-14 rounded-full object-cover border border-line" />
                 )}
-                <input type="file" accept="image/*" onChange={pickPhoto} className="text-sm" />
+                <input id="su-photo" type="file" accept="image/*" onChange={pickPhoto} className="text-sm" />
               </div>
             </div>
             <div className="field">
-              <label>{S.interests}</label>
-              <div className="flex flex-wrap gap-1.5 mt-1">
+              <label id="su-interests">{S.interests}</label>
+              <div className="flex flex-wrap gap-1.5 mt-1" role="group" aria-labelledby="su-interests">
                 {INTEREST_OPTIONS.map((t) => (
-                  <span
+                  <button
+                    type="button"
                     key={t}
                     onClick={() => toggle(t)}
+                    aria-pressed={interests.includes(t)}
                     className="chip cursor-pointer"
                     style={interests.includes(t) ? { background: 'var(--coral)', color: '#fff', borderColor: 'var(--coral)' } : {}}
                   >
                     {d.options.interests[t] || t}
-                  </span>
+                  </button>
                 ))}
               </div>
             </div>
-            {err && <div className="text-sm px-3 py-2 rounded-lg" style={{ background: 'rgba(255,20,147,0.08)', color: 'var(--coral)' }}>{err}</div>}
+            {askIdentity && (
+              <label className="flex items-start gap-2.5 text-[13px] leading-snug text-ink-soft cursor-pointer">
+                <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} className="mt-0.5 h-4 w-4 shrink-0 accent-[#FF1493]" />
+                <span>
+                  {S.agreeA}
+                  <a href="/terms" target="_blank" rel="noopener" className="text-coral font-semibold underline underline-offset-2">{S.agreeTerms}</a>
+                  {S.agreeB}
+                  <a href="/privacy" target="_blank" rel="noopener" className="text-coral font-semibold underline underline-offset-2">{S.agreePrivacy}</a>
+                  {S.agreeC}
+                </span>
+              </label>
+            )}
+            {err && <div role="alert" className="text-sm px-3 py-2 rounded-lg" style={{ background: 'rgba(255,20,147,0.08)', color: 'var(--coral)' }}>{err}</div>}
             <div className="flex gap-2.5">
-              <button type="button" className="btn btn-ghost" onClick={() => setStep(1)}>{S.back}</button>
+              {!askIdentity && <button type="button" className="btn btn-ghost" onClick={() => setStep(1)}>{S.back}</button>}
               <button type="submit" disabled={busy} className="btn btn-primary flex-1 justify-center disabled:opacity-60">
                 {busy ? S.busy2 : S.cta2} <Icon.Arrow />
               </button>

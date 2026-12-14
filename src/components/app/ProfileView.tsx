@@ -3,7 +3,7 @@ import { Icon } from '../icons';
 import { GiftButton, GiftInline } from './GiftButton';
 import Sidebar from './Sidebar';
 import { useAuth } from '../../lib/useAuth';
-import { getProfile, saveProfile, deleteProfile, profileLocation, type Profile } from '../../lib/profiles';
+import { getProfile, saveProfile, deleteProfile, profileLocation, type Profile, parseAdultAge } from '../../lib/profiles';
 import { recordSwipe } from '../../lib/matching';
 import { signOutUser, deleteAccount, needsEmailVerification } from '../../lib/auth';
 import { uploadProfileImage } from '../../lib/storage';
@@ -559,7 +559,7 @@ function EditProfile({ profile, d, onSaved, onCancel }: { profile: Profile; d: D
       // Locked identity fields keep their stored values; only fields still
       // empty at signup can be filled in here.
       const finalName = nameLocked ? profile.name : name.trim();
-      const finalAge = ageLocked ? profile.age : Number(age) || undefined;
+      const finalAge = ageLocked ? profile.age : parseAdultAge(age) ?? undefined;
       const finalCity = cityLocked ? (profile.city || '') : city.trim();
       const finalCountry = countryLocked ? (profile.country || '') : country;
       const data: Partial<Profile> = {

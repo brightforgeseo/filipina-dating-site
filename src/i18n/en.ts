@@ -339,6 +339,13 @@ export const en = {
       panelTitle2: 'your first match.',
       panelStep1: 'Create account',
       panelStep2: 'About you',
+      ageError: 'You must be 18 or over to use FilWest.',
+      agreeA: 'I am 18 or over and I agree to the ',
+      agreeTerms: 'Terms of Service',
+      agreeB: ' and the ',
+      agreePrivacy: 'Privacy Policy',
+      agreeC: '.',
+      agreeError: 'Please confirm that you are 18 or over and that you agree to the Terms and Privacy Policy.',
       panelNote: 'Your password is never visible to other members.',
     },
     errors: {

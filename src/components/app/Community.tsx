@@ -4,7 +4,7 @@ import { GiftButton } from './GiftButton';
 import Sidebar from './Sidebar';
 import VerifyEmail from './VerifyEmail';
 import ReportDialog, { type ReportTarget } from './ReportDialog';
-import { useAuth } from '../../lib/useAuth';
+import { useAuth, useProfileGate } from '../../lib/useAuth';
 import { needsEmailVerification } from '../../lib/auth';
 import { getProfile, type Profile } from '../../lib/profiles';
 import { getBlockedIds } from '../../lib/blocking';
@@ -34,6 +34,7 @@ export default function Community() {
   const C = d.app.community;
   const time = d.app.time;
   const { user, loading } = useAuth();
+  useProfileGate(user, loading);
   const [me, setMe] = React.useState<Profile | null>(null);
   const [error, setError] = React.useState<'rules' | 'network' | null>(null);
   const [report, setReport] = React.useState<ReportTarget | null>(null);

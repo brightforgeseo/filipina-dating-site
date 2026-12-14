@@ -341,6 +341,13 @@ export const ceb: Dict = {
       panelTitle2: 'imong unang match.',
       panelStep1: 'Paghimo og account',
       panelStep2: 'Bahin nimo',
+      ageError: 'Kinahanglan 18 anyos ka o pataas aron makagamit sa FilWest.',
+      agreeA: 'Ako 18 anyos o pataas ug miuyon ko sa ',
+      agreeTerms: 'Terms of Service',
+      agreeB: ' ug sa ',
+      agreePrivacy: 'Privacy Policy',
+      agreeC: '.',
+      agreeError: 'Palihog kumpirmaha nga 18 anyos ka o pataas ug miuyon ka sa Terms ug Privacy Policy.',
       panelNote: 'Dili gyud makita sa ubang member ang imong password.',
     },
     errors: {

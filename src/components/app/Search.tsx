@@ -1,4 +1,6 @@
 import React from 'react';
+import VerifyEmail from './VerifyEmail';
+import { needsEmailVerification } from '../../lib/auth';
 import { useAuth, useProfileGate } from '../../lib/useAuth';
 import { getBlockedIds } from '../../lib/blocking';
 import {
@@ -51,6 +53,8 @@ export default function Search() {
   if (loading) {
     return <div className="min-h-screen flex items-center justify-center bg-ivory text-muted">Loading…</div>;
   }
+
+  if (!loading && user && needsEmailVerification(user)) return <VerifyEmail user={user} />;
 
   return (
     <div className="min-h-screen bg-ivory">

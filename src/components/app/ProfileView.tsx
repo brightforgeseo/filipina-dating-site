@@ -9,6 +9,7 @@ import { signOutUser, deleteAccount, needsEmailVerification } from '../../lib/au
 import { uploadProfileImage } from '../../lib/storage';
 import { blockUser } from '../../lib/blocking';
 import { needsReauthForDeletion, purgeAccountData } from '../../lib/account';
+import { getMembership, type Membership } from '../../lib/subscription';
 import { markOnline } from '../../lib/presence';
 import VerifyEmail from './VerifyEmail';
 import {
@@ -50,6 +51,7 @@ export default function ProfileView() {
   const [loadError, setLoadError] = React.useState<'rules' | null>(null);
   const [toast, setToast] = React.useState<string | null>(null);
   const [editing, setEditing] = React.useState(false);
+  const [membership, setMembership] = React.useState<Membership>(null);
   const [photoIdx, setPhotoIdx] = React.useState(0);
   const [report, setReport] = React.useState<ReportTarget | null>(null);
   const [followCounts, setFollowCounts] = React.useState<{ followers: number; following: number } | null>(null);
@@ -78,6 +80,7 @@ export default function ProfileView() {
     }
     if (needsEmailVerification(user)) return;
     markOnline(user.uid);
+    getMembership(user.uid).then(setMembership);
     (async () => {
       try {
         const mine = await getProfile(user.uid);
@@ -483,6 +486,15 @@ export default function ProfileView() {
                       <div className="h-full rounded-full transition-all" style={{ width: `${completionPercent(p)}%`, background: 'var(--coral)' }} />
                     </div>
                     <div className="text-xs text-muted mt-2">{completionPercent(p) < 100 ? P.completionHint : P.howOthersSee}</div>
+                  </div>
+                )}
+                {isMyProfile && membership && (
+                  <div className="mt-6 rounded-xl border border-line px-4 py-3" data-membership={membership}>
+                    <div className="flex justify-between items-baseline text-[13px]">
+                      <span className="font-semibold">{P.membership}</span>
+                      <span className="chip chip-gold">{membership === 'vip' ? P.membershipVip : P.membershipStandard}</span>
+                    </div>
+                    <div className="text-xs text-muted mt-1.5">{P.membershipNote}</div>
                   </div>
                 )}
               </div>

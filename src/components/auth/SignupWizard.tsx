@@ -88,7 +88,9 @@ export default function SignupWizard({ lang = 'en' }: { lang?: Lang }) {
     try {
       const user = await signUpEmail(email.trim(), password);
       // Fire-and-forget: the /app pages gate on emailVerified and offer resend.
-      sendVerification(user).catch(() => {});
+      sendVerification(user)
+        .then(() => { try { sessionStorage.setItem('filwest.verifySentAt', String(Date.now())); } catch {} })
+        .catch(() => {});
       await saveProfile(user.uid, {
         name: firstName.trim(),
         age: adultAge,

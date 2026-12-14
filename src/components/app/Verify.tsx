@@ -1,4 +1,6 @@
 import React from 'react';
+import VerifyEmail from './VerifyEmail';
+import { needsEmailVerification } from '../../lib/auth';
 import { useAuth } from '../../lib/useAuth';
 import {
   getVerification,
@@ -60,6 +62,8 @@ export default function Verify() {
   }
 
   const done = state?.verified || state?.status === 'pending' || state?.status === 'approved';
+
+  if (!loading && user && needsEmailVerification(user)) return <VerifyEmail user={user} />;
 
   return (
     <div className="min-h-screen bg-ivory">

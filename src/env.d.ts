@@ -8,6 +8,7 @@ interface ImportMetaEnv {
   readonly PUBLIC_FIREBASE_STORAGE_BUCKET?: string;
   readonly PUBLIC_FIREBASE_MESSAGING_SENDER_ID?: string;
   readonly PUBLIC_FIREBASE_APP_ID?: string;
+  readonly PUBLIC_COINS_ENABLED?: string;
   readonly PUBLIC_APP_STORE_URL?: string;
   readonly PUBLIC_PLAY_STORE_URL?: string;
 }

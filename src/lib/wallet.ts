@@ -1,6 +1,7 @@
 import { doc, getDoc, onSnapshot, type Unsubscribe } from 'firebase/firestore';
 import { httpsCallable } from 'firebase/functions';
 import { firebase } from './firebase';
+import { COINS_ENABLED } from './features';
 
 // Keep in sync with functions/src/index.ts.
 export const COIN_PACKAGES = [
@@ -26,6 +27,8 @@ export type Wallet = { coins: number; earned: number };
 // Paid gifting stays off until config/app.paidGiftsEnabled is set true in
 // the console (after Cloud Functions + Stripe are deployed).
 export async function isPaidGiftsEnabled(): Promise<boolean> {
+  // The site flag wins: with coins off, no screen ever enters paid mode.
+  if (!COINS_ENABLED) return false;
   try {
     const { db } = firebase();
     const snap = await getDoc(doc(db, 'config', 'app'));
@@ -44,6 +47,7 @@ export function subscribeWallet(userId: string, cb: (w: Wallet) => void): Unsubs
 }
 
 export async function startCoinCheckout(packageId: string): Promise<void> {
+  if (!COINS_ENABLED) throw new Error('coins-disabled');
   const { functions } = firebase();
   const fn = httpsCallable<{ packageId: string }, { url: string }>(functions, 'createCoinCheckout');
   const res = await fn({ packageId });

@@ -4,7 +4,7 @@ import { GiftButton, giftCatalogItem } from './GiftButton';
 import Sidebar from './Sidebar';
 import VerifyEmail from './VerifyEmail';
 import ReportDialog, { type ReportTarget } from './ReportDialog';
-import { useAuth } from '../../lib/useAuth';
+import { useAuth, useProfileGate } from '../../lib/useAuth';
 import { needsEmailVerification } from '../../lib/auth';
 import { getProfile, type Profile } from '../../lib/profiles';
 import { markOnline } from '../../lib/presence';
@@ -24,6 +24,7 @@ export default function Live() {
   const { d } = useLang();
   const L = d.app.live;
   const { user, loading } = useAuth();
+  useProfileGate(user, loading);
   const [me, setMe] = React.useState<Profile | null>(null);
   const [report, setReport] = React.useState<ReportTarget | null>(null);
 
@@ -72,7 +73,7 @@ export default function Live() {
   React.useEffect(() => {
     if (loading) return;
     if (!user) {
-      window.location.href = '/login';
+      window.location.href = '/login/';
       return;
     }
     if (needsEmailVerification(user)) return;
@@ -154,7 +155,7 @@ export default function Live() {
     mediaRef.current = null;
     await endStream(myStreamId).catch(() => {});
     cleanupConnections(myStreamId).catch(() => {});
-    window.location.href = '/app/community';
+    window.location.href = '/app/community/';
   };
 
   // The host's <video> element only mounts after myStreamId is set (the
@@ -232,7 +233,7 @@ export default function Live() {
                   {liveStreams.map((s) => (
                     <a
                       key={s.id}
-                      href={`/app/live?id=${s.id}`}
+                      href={`/app/live/?id=${s.id}`}
                       className="rounded-2xl overflow-hidden relative aspect-[3/4] bg-cover bg-center flex flex-col justify-end p-3"
                       style={s.hostPhoto ? { backgroundImage: `url(${s.hostPhoto})` } : { background: 'linear-gradient(135deg, var(--blush), var(--coral))' }}
                     >
@@ -287,7 +288,7 @@ export default function Live() {
                 <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-black/70 text-white text-sm px-6 text-center">
                   {endedMode ? L.ended : viewState === 'full' ? L.full : viewState === 'failed' ? L.failed : L.waiting}
                   {(endedMode || viewState === 'full' || viewState === 'failed') && (
-                    <a href="/app/community" className="btn btn-primary btn-sm">{L.backToCommunity}</a>
+                    <a href="/app/community/" className="btn btn-primary btn-sm">{L.backToCommunity}</a>
                   )}
                 </div>
               )}

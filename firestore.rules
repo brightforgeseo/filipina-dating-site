@@ -22,6 +22,36 @@ service cloud.firestore {
       return !exists(/databases/$(database)/documents/bans/$(request.auth.uid));
     }
 
+    // Email confirmation for password accounts. It is off until
+    // config/app.emailVerifiedEnforced is set to true in the console. When on,
+    // a member who signed up with an email and password must have confirmed
+    // the address before liking, matching, messaging, calling or posting.
+    // Google and Apple sign-ins are confirmed by the provider. A token with
+    // no provider claim is let through, so nobody is locked out by a missing
+    // claim. Profile set-up, reading, blocking and reporting stay open.
+    function emailEnforced() {
+      return exists(/databases/$(database)/documents/config/app)
+        && get(/databases/$(database)/documents/config/app).data.get('emailVerifiedEnforced', false) == true;
+    }
+
+    function emailOk() {
+      return !emailEnforced()
+        || request.auth.token.get('firebase', {}).get('sign_in_provider', '') != 'password'
+        || request.auth.token.get('email_verified', false) == true;
+    }
+
+    // Everything a member does to reach other people goes through this.
+    // Always used AFTER isSignedIn().
+    function activeMember() {
+      return notBanned() && emailOk();
+    }
+
+    // Optional free-text field with an upper bound.
+    function textWithin(data, field, max) {
+      return !(field in data) || data[field] == null
+        || (data[field] is string && data[field].size() <= max);
+    }
+
     function isParticipant(userId1, userId2) {
       return isSignedIn() && (request.auth.uid == userId1 || request.auth.uid == userId2);
     }
@@ -31,9 +61,73 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/config/app).data.paidGiftsEnabled == true;
     }
 
+    // Server-side paywall. It is off until config/app.paywallEnforced is set
+    // to true in the console, because the website has no way to subscribe
+    // yet and would lock men out. When on, a male member needs an active
+    // subscription record (written only by the RevenueCat webhook) to like,
+    // message or call. Reading, passing, blocking and reporting stay free.
+    function paywallOn() {
+      return exists(/databases/$(database)/documents/config/app)
+        && get(/databases/$(database)/documents/config/app).data.get('paywallEnforced', false) == true;
+    }
+
+    function hasPaid() {
+      return exists(/databases/$(database)/documents/subscriptions/$(request.auth.uid))
+        && (get(/databases/$(database)/documents/subscriptions/$(request.auth.uid)).data.get('standardActive', false) == true
+            || get(/databases/$(database)/documents/subscriptions/$(request.auth.uid)).data.get('vipActive', false) == true);
+    }
+
+    function paywallOk() {
+      return !paywallOn()
+        || get(/databases/$(database)/documents/profiles/$(request.auth.uid)).data.get('gender', '') != 'male'
+        || hasPaid();
+    }
+
     function isMatchParticipant(matchId) {
       let m = get(/databases/$(database)/documents/matches/$(matchId)).data;
       return isParticipant(m.user1Id, m.user2Id);
+    }
+
+    // Blocks use deterministic ids ({blocker}_{blocked}) on both clients, so
+    // the rules can refuse contact from someone the other member has blocked.
+    function blockedBy(otherId) {
+      return exists(/databases/$(database)/documents/blocks/$(otherId + '_' + request.auth.uid));
+    }
+
+    // True when either participant of the match has blocked the caller. One
+    // of the two lookups is always {me}_{me}, which never exists.
+    function blockedInMatch(matchId) {
+      let m = get(/databases/$(database)/documents/matches/$(matchId)).data;
+      return blockedBy(m.user1Id) || blockedBy(m.user2Id);
+    }
+
+    // A like the other member really sent: swipes/{from}_{to}. The fields are
+    // checked as well as the id, so a forged doc id proves nothing.
+    function likedBy(fromId, toId) {
+      let like = get(/databases/$(database)/documents/swipes/$(fromId + '_' + toId)).data;
+      return like.fromUserId == fromId
+        && like.toUserId == toId
+        && like.direction in ['right', 'up'];
+    }
+
+    function isCallBetweenMatch(matchId, calleeId) {
+      let m = get(/databases/$(database)/documents/matches/$(matchId)).data;
+      return calleeId == m.user1Id || calleeId == m.user2Id;
+    }
+
+    function validSwipe(data) {
+      return data.fromUserId == request.auth.uid
+        && data.toUserId is string
+        && data.toUserId != request.auth.uid
+        && data.direction in ['left', 'right', 'up'];
+    }
+
+    // Members must be adults. Only checked when the age is being written, so
+    // older profile docs stay editable.
+    function validAge(data) {
+      return !('age' in data)
+        || data.age == null
+        || (data.age is number && data.age >= 18 && data.age <= 120);
     }
 
     // Profiles: signed-in users can browse; the owner can write their own
@@ -43,15 +137,27 @@ service cloud.firestore {
     match /profiles/{userId} {
       allow read: if isSignedIn();
       allow create: if isOwner(userId)
-        && (!('verified' in request.resource.data) || request.resource.data.verified == false);
+        && (!('verified' in request.resource.data) || request.resource.data.verified == false)
+        && !('boostedUntil' in request.resource.data)
+        && validAge(request.resource.data);
       allow update: if isOwner(userId)
-        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['verified', 'boostedUntil']);
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['verified', 'boostedUntil'])
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['age'])
+            || validAge(request.resource.data))
+        // Gender decides who must subscribe, so once set it cannot be changed.
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['gender'])
+            || resource.data.get('gender', '') in ['', null]);
       allow delete: if isOwner(userId);
+
+      // Private details (surname). Only the member can read or write them.
+      match /private/{docId} {
+        allow read, write: if isOwner(userId);
+      }
 
       // Gifts sent directly to a member, same paid/free gating as posts.
       match /gifts/{giftId} {
         allow read: if isSignedIn();
-        allow create: if isSignedIn() && notBanned()
+        allow create: if isSignedIn() && activeMember()
           && request.resource.data.senderId == request.auth.uid
           && userId != request.auth.uid
           && !paidGiftsEnabled();
@@ -63,29 +169,54 @@ service cloud.firestore {
       allow read: if isSignedIn()
         && (resource.data.fromUserId == request.auth.uid
             || resource.data.toUserId == request.auth.uid);
-      allow create: if isSignedIn()
-        && request.resource.data.fromUserId == request.auth.uid;
-      allow update: if false;
+      allow create: if isSignedIn() && notBanned()
+        && validSwipe(request.resource.data)
+        && (request.resource.data.direction == 'left' || (paywallOk() && emailOk()));
+      // Current clients key a swipe as {from}_{to}, so swiping the same member
+      // again rewrites the doc. The pair itself can never change.
+      allow update: if isSignedIn() && notBanned()
+        && resource.data.fromUserId == request.auth.uid
+        && validSwipe(request.resource.data)
+        && request.resource.data.toUserId == resource.data.toUserId
+        && (request.resource.data.direction == 'left' || (paywallOk() && emailOk()));
       allow delete: if isSignedIn()
         && resource.data.fromUserId == request.auth.uid;
     }
 
-    // Matches: participants can update chat metadata, but cannot transfer access.
-    // Creates must involve the signed-in user; mutual consent is not enforced here.
+    // Matches: participants can read, delete and update chat metadata, but
+    // cannot hand the conversation to someone else. A member can only create
+    // a match with someone who has already liked them (mutual consent) and
+    // has not blocked them, under the id {lowerUid}_{higherUid}; the
+    // onNewSwipe function creates the match for likes stored under older ids.
     match /matches/{matchId} {
-      allow read, delete: if isParticipant(resource.data.user1Id, resource.data.user2Id);
+      // Looking up a match that does not exist yet must not be an error.
+      allow get: if isSignedIn()
+        && (resource == null || isParticipant(resource.data.user1Id, resource.data.user2Id));
+      allow list, delete: if isParticipant(resource.data.user1Id, resource.data.user2Id);
       allow update: if isParticipant(resource.data.user1Id, resource.data.user2Id)
         && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['user1Id', 'user2Id']);
-      allow create: if isSignedIn()
-        && (request.resource.data.user1Id == request.auth.uid
-            || request.resource.data.user2Id == request.auth.uid);
+      allow create: if isSignedIn() && activeMember()
+        && request.resource.data.user1Id is string
+        && request.resource.data.user2Id is string
+        && request.resource.data.user1Id < request.resource.data.user2Id
+        && matchId == request.resource.data.user1Id + '_' + request.resource.data.user2Id
+        && ((request.resource.data.user1Id == request.auth.uid
+              && likedBy(request.resource.data.user2Id, request.auth.uid)
+              && !blockedBy(request.resource.data.user2Id))
+            || (request.resource.data.user2Id == request.auth.uid
+              && likedBy(request.resource.data.user1Id, request.auth.uid)
+              && !blockedBy(request.resource.data.user1Id)));
 
       // Messages subcollection: match participants only; senders must identify themselves on create.
       match /messages/{messageId} {
         allow read: if isSignedIn() && isMatchParticipant(matchId);
-        allow create: if isSignedIn() && notBanned()
+        allow create: if isSignedIn() && activeMember()
           && isMatchParticipant(matchId)
-          && request.resource.data.senderId == request.auth.uid;
+          && !blockedInMatch(matchId)
+          && request.resource.data.senderId == request.auth.uid
+          && paywallOk()
+          && (!('text' in request.resource.data)
+              || (request.resource.data.text is string && request.resource.data.text.size() <= 5000));
         allow update: if isSignedIn()
           && isMatchParticipant(matchId)
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isRead']);
@@ -106,7 +237,9 @@ service cloud.firestore {
       // Both mobile and web submit 'open'; other statuses evade the admin queue.
       allow create: if isSignedIn()
         && request.resource.data.reporterId == request.auth.uid
-        && request.resource.data.status == 'open';
+        && request.resource.data.status == 'open'
+        && (!('details' in request.resource.data)
+            || (request.resource.data.details is string && request.resource.data.details.size() <= 2000));
       allow update: if isAdmin();
       allow delete: if false;
     }
@@ -145,8 +278,9 @@ service cloud.firestore {
     // Community feed: any member can read; authors own their posts.
     match /posts/{postId} {
       allow read: if isSignedIn();
-      allow create: if isSignedIn() && notBanned()
+      allow create: if isSignedIn() && activeMember()
         && request.resource.data.authorId == request.auth.uid
+        && textWithin(request.resource.data, 'text', 5000)
         && (request.resource.data.groupId == null
             || exists(/databases/$(database)/documents/groupMembers/$(request.resource.data.groupId + '_' + request.auth.uid)));
       allow delete: if isSignedIn() && (resource.data.authorId == request.auth.uid || isAdmin());
@@ -158,13 +292,14 @@ service cloud.firestore {
 
       match /comments/{commentId} {
         allow read: if isSignedIn();
-        allow create: if isSignedIn() && notBanned() && request.resource.data.authorId == request.auth.uid;
+        allow create: if isSignedIn() && activeMember() && request.resource.data.authorId == request.auth.uid
+          && textWithin(request.resource.data, 'text', 2000);
         allow delete: if isSignedIn() && (resource.data.authorId == request.auth.uid || isAdmin());
       }
 
       match /gifts/{giftId} {
         allow read: if isSignedIn();
-        allow create: if isSignedIn() && notBanned()
+        allow create: if isSignedIn() && activeMember()
           && request.resource.data.senderId == request.auth.uid
           && !paidGiftsEnabled();
       }
@@ -199,7 +334,7 @@ service cloud.firestore {
     // Live streams: host owns stream doc; viewers manage their own presence; WebRTC signaling is open to members.
     match /streams/{streamId} {
       allow read: if isSignedIn();
-      allow create: if isSignedIn() && notBanned() && request.resource.data.hostId == request.auth.uid;
+      allow create: if isSignedIn() && activeMember() && request.resource.data.hostId == request.auth.uid;
       allow update, delete: if isSignedIn() && (resource.data.hostId == request.auth.uid || isAdmin());
 
       match /connections/{connId}/{document=**} {
@@ -213,12 +348,12 @@ service cloud.firestore {
 
       match /messages/{messageId} {
         allow read: if isSignedIn();
-        allow create: if isSignedIn() && notBanned() && request.resource.data.senderId == request.auth.uid;
+        allow create: if isSignedIn() && activeMember() && request.resource.data.senderId == request.auth.uid;
       }
 
       match /gifts/{giftId} {
         allow read: if isSignedIn();
-        allow create: if isSignedIn() && notBanned()
+        allow create: if isSignedIn() && activeMember()
           && request.resource.data.senderId == request.auth.uid
           && !paidGiftsEnabled();
       }
@@ -227,21 +362,21 @@ service cloud.firestore {
     // Follows: doc id is `${followerId}_${followedId}`; the follower owns it.
     match /follows/{followId} {
       allow read: if isSignedIn();
-      allow create: if isSignedIn() && notBanned() && request.resource.data.followerId == request.auth.uid;
+      allow create: if isSignedIn() && activeMember() && request.resource.data.followerId == request.auth.uid;
       allow delete: if isSignedIn() && resource.data.followerId == request.auth.uid;
     }
 
     // Community groups: anyone can create; only the owner can edit/delete.
     match /groups/{groupId} {
       allow read: if isSignedIn();
-      allow create: if isSignedIn() && notBanned() && request.resource.data.ownerId == request.auth.uid;
+      allow create: if isSignedIn() && activeMember() && request.resource.data.ownerId == request.auth.uid;
       allow update, delete: if isSignedIn() && resource.data.ownerId == request.auth.uid;
     }
 
     // Group memberships: doc id is `${groupId}_${userId}`; members manage their own membership.
     match /groupMembers/{memberId} {
       allow read: if isSignedIn();
-      allow create: if isSignedIn() && notBanned() && request.resource.data.userId == request.auth.uid;
+      allow create: if isSignedIn() && activeMember() && request.resource.data.userId == request.auth.uid;
       allow delete: if isSignedIn() && resource.data.userId == request.auth.uid;
     }
 
@@ -256,8 +391,11 @@ service cloud.firestore {
       allow read, write: if isOwner(userId);
     }
 
+    // Paid entitlements are written only by the RevenueCat webhook function
+    // (Admin SDK). A member must never be able to grant themselves premium.
     match /subscriptions/{userId} {
-      allow read, write: if isOwner(userId);
+      allow read: if isOwner(userId);
+      allow write: if false;
     }
 
     // Boosts: granted only by the activateBoost function (after coins are spent).
@@ -266,8 +404,11 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // Legacy balance docs: no client writes them any more (coins live in
+    // wallets/{uid}, server-written), so nobody can top themselves up.
     match /credits/{userId} {
-      allow read, write: if isOwner(userId);
+      allow read: if isOwner(userId);
+      allow write: if false;
     }
 
     // Identity documents are private to their owner and allowlisted reviewers.
@@ -295,14 +436,28 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // Calls: caller or callee can read/update/delete; caller creates.
+    // Calls: only between two matched members, and never to someone who has
+    // blocked the caller. Either side can then change the call state or
+    // clean the doc up, but not rewrite who the call is between.
     match /calls/{callId} {
       allow read: if isSignedIn()
         && (resource.data.callerId == request.auth.uid
             || resource.data.calleeId == request.auth.uid);
-      allow create: if isSignedIn()
-        && request.resource.data.callerId == request.auth.uid;
-      allow update, delete: if isSignedIn()
+      allow create: if isSignedIn() && activeMember()
+        && request.resource.data.callerId == request.auth.uid
+        && request.resource.data.calleeId is string
+        && request.resource.data.calleeId != request.auth.uid
+        && request.resource.data.matchId is string
+        && request.resource.data.status == 'ringing'
+        && isMatchParticipant(request.resource.data.matchId)
+        && isCallBetweenMatch(request.resource.data.matchId, request.resource.data.calleeId)
+        && !blockedBy(request.resource.data.calleeId)
+        && paywallOk();
+      allow update: if isSignedIn()
+        && (resource.data.callerId == request.auth.uid
+            || resource.data.calleeId == request.auth.uid)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'acceptedAt', 'endedAt']);
+      allow delete: if isSignedIn()
         && (resource.data.callerId == request.auth.uid
             || resource.data.calleeId == request.auth.uid);
     }

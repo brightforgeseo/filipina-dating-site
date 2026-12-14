@@ -2,7 +2,7 @@
 import Nav from '../components/Nav.astro';
 import Footer from '../components/Footer.astro';
 import '../styles/globals.css';
-import { parsePath, localizePath, LOCALIZED_PATHS, type Lang } from '../i18n';
+import { parsePath, localizePath, withSlash, LOCALIZED_PATHS, type Lang } from '../i18n';
 
 const {
   title = 'Filipina Dating | FilWest',
@@ -11,9 +11,10 @@ const {
   articleHeading,
 } = Astro.props as { title?: string; description?: string; lang?: Lang; articleHeading?: string };
 
-// Canonicalise slash variants without merging language-specific owners.
+// One address per page, in the form the host actually serves: with a trailing
+// slash. The slashless form redirects, so it must never be the canonical.
 const path = Astro.url.pathname.replace(/\/+$/, '') || '/';
-const preferredPath = path === '/tl' || path === '/ceb' ? `${path}/` : path;
+const preferredPath = withSlash(path);
 const canonical = new URL(preferredPath, Astro.site);
 // hreflang alternates only for pages that actually exist in all languages.
 const { base } = parsePath(preferredPath);
@@ -29,7 +30,7 @@ const alternates = localized
 const origin = new URL('/', Astro.site).href;
 const breadcrumbs = [
   { name: 'FilWest', url: new URL(localizePath('/', lang), Astro.site).href },
-  ...(articleHeading ? [{ name: 'Dating guides', url: new URL('/guides', Astro.site).href }] : []),
+  ...(articleHeading ? [{ name: 'Dating guides', url: new URL('/guides/', Astro.site).href }] : []),
   ...(base !== '/' ? [{ name: articleHeading || title.split(/ [—|] /)[0], url: canonical.href }] : []),
 ];
 // Identity only: no invented authors, dates, ratings, offers or safety certification.
@@ -65,7 +66,7 @@ const structuredData = JSON.stringify({ '@context': 'https://schema.org', '@grap
   <meta name="twitter:card" content="summary_large_image"/>
   {!noindex && <script type="application/ld+json" set:html={structuredData} />}
   {alternates.map((a) => <link rel="alternate" hreflang={a.code} href={a.href} />)}
-  {localized && <link rel="alternate" hreflang="x-default" href={new URL(base, Astro.site)} />}
+  {localized && <link rel="alternate" hreflang="x-default" href={new URL(withSlash(base), Astro.site)} />}
 </head>
 <body>
   {localized && (

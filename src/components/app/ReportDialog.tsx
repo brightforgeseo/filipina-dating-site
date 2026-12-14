@@ -84,7 +84,7 @@ export default function ReportDialog({ reporterId, target, d, onClose }: {
             </div>
             <div className="field mb-4">
               <label>{R.detailsLabel}</label>
-              <textarea rows={2} value={details} onChange={(e) => setDetails(e.target.value)} />
+              <textarea rows={2} maxLength={1000} value={details} onChange={(e) => setDetails(e.target.value)} />
             </div>
             {err && <div className="text-sm px-3 py-2 rounded-lg mb-3" style={{ background: 'rgba(255,20,147,0.08)', color: 'var(--coral)' }}>{err}</div>}
             <div className="flex gap-2.5">

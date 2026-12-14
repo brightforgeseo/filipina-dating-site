@@ -1,6 +1,7 @@
 import { onCall, onRequest, HttpsError } from 'firebase-functions/v2/https';
 import { onDocumentCreated, onDocumentWritten } from 'firebase-functions/v2/firestore';
 import { defineSecret } from 'firebase-functions/params';
+import * as functionsV1 from 'firebase-functions/v1';
 import * as admin from 'firebase-admin';
 import Stripe from 'stripe';
 import { Translate } from '@google-cloud/translate/build/src/v2';
@@ -44,9 +45,55 @@ function requireAuth(uid: string | undefined): string {
   return uid;
 }
 
+// App Check: the website attaches a token when it has a site key. Requests
+// without one are only refused when APP_CHECK_ENFORCED=true is set in
+// functions/.env, so this is off until the team switches it on.
+const APP_CHECK_ENFORCED = process.env.APP_CHECK_ENFORCED === 'true';
+
+function requireMember(req: { auth?: { uid?: string } | null; app?: unknown }): string {
+  if (APP_CHECK_ENFORCED && !req.app) {
+    throw new HttpsError('failed-precondition', 'app-check-required');
+  }
+  return requireAuth(req.auth?.uid);
+}
+
+// Per-member call limits. Counters live in rateLimits/{uid} (no client can
+// read or write it) under limits.<name>, so they never collide with the
+// counters the app's functions keep in the same document.
+const CALL_LIMITS: Record<string, { max: number; windowSeconds: number }> = {
+  checkout: { max: 10, windowSeconds: 60 * 60 },
+  gift: { max: 60, windowSeconds: 10 * 60 },
+  payout: { max: 5, windowSeconds: 24 * 60 * 60 },
+  boost: { max: 10, windowSeconds: 60 * 60 },
+  translate: { max: 120, windowSeconds: 10 * 60 },
+};
+
+async function limitCalls(uid: string, name: keyof typeof CALL_LIMITS): Promise<void> {
+  const { max, windowSeconds } = CALL_LIMITS[name];
+  const ref = db.collection('rateLimits').doc(uid);
+  const now = Date.now();
+  await db.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    const cur = snap.data()?.limits?.[name] as { start?: number; count?: number } | undefined;
+    const live = cur && typeof cur.start === 'number' && now - cur.start < windowSeconds * 1000;
+    const count = live ? Number(cur?.count ?? 0) : 0;
+    if (count >= max) throw new HttpsError('resource-exhausted', 'too-many-requests');
+    tx.set(ref, { limits: { [name]: { start: live ? cur!.start : now, count: count + 1 } } }, { merge: true });
+  });
+}
+
+// Banned members keep their login until it is removed, so every callable that
+// moves coins or costs money checks the ban list itself.
+async function requireNotBanned(uid: string): Promise<void> {
+  const ban = await db.collection('bans').doc(uid).get();
+  if (ban.exists) throw new HttpsError('permission-denied', 'account-suspended');
+}
+
 // ---- Buy coins: create a Stripe Checkout session ----
 export const createCoinCheckout = onCall({ secrets: [STRIPE_SECRET_KEY] }, async (req) => {
-  const uid = requireAuth(req.auth?.uid);
+  const uid = requireMember(req);
+  await requireNotBanned(uid);
+  await limitCalls(uid, 'checkout');
   const pkg = COIN_PACKAGES[String(req.data?.packageId)];
   if (!pkg) throw new HttpsError('invalid-argument', 'Unknown coin package.');
 
@@ -63,7 +110,7 @@ export const createCoinCheckout = onCall({ secrets: [STRIPE_SECRET_KEY] }, async
         },
       },
     ],
-    metadata: { uid, coins: String(pkg.coins) },
+    metadata: { uid, coins: String(pkg.coins), packageId: String(req.data?.packageId) },
     success_url: `${SITE}/app/community?coins=success`,
     cancel_url: `${SITE}/app/community?coins=cancelled`,
   });
@@ -91,7 +138,17 @@ export const stripeWebhook = onRequest(
       const session = event.data.object as Stripe.Checkout.Session;
       const uid = session.metadata?.uid;
       const coins = Number(session.metadata?.coins ?? 0);
-      if (uid && coins > 0) {
+      // "completed" only means checkout finished. Delayed payment methods
+      // complete unpaid, so coins are credited only once Stripe says paid,
+      // and only in a quantity that matches one of our own packages.
+      const paid = session.mode === 'payment' && session.payment_status === 'paid';
+      const knownPackage = Object.values(COIN_PACKAGES).some((p) => p.coins === coins);
+      if (uid && coins > 0 && !(paid && knownPackage)) {
+        console.warn('[stripe] checkout not credited', {
+          eventId: event.id, paymentStatus: session.payment_status, mode: session.mode, knownPackage,
+        });
+      }
+      if (uid && coins > 0 && paid && knownPackage) {
         // Event-id doc makes crediting idempotent across webhook retries.
         const eventRef = db.collection('stripeEvents').doc(event.id);
         await db.runTransaction(async (tx) => {
@@ -122,7 +179,9 @@ export const stripeWebhook = onRequest(
 
 // ---- Send a paid gift: debit sender, credit the post author's earnings ----
 export const sendPaidGift = onCall(async (req) => {
-  const uid = requireAuth(req.auth?.uid);
+  const uid = requireMember(req);
+  await requireNotBanned(uid);
+  await limitCalls(uid, 'gift');
   const postId = String(req.data?.postId ?? '');
   const giftType = String(req.data?.giftType ?? '');
   const price = GIFT_PRICES[giftType];
@@ -169,7 +228,9 @@ export const sendPaidGift = onCall(async (req) => {
 
 // ---- Send a paid gift inside a live stream ----
 export const sendStreamGift = onCall(async (req) => {
-  const uid = requireAuth(req.auth?.uid);
+  const uid = requireMember(req);
+  await requireNotBanned(uid);
+  await limitCalls(uid, 'gift');
   const streamId = String(req.data?.streamId ?? '');
   const giftType = String(req.data?.giftType ?? '');
   const price = GIFT_PRICES[giftType];
@@ -227,7 +288,9 @@ export const sendStreamGift = onCall(async (req) => {
 
 // ---- Send a paid gift directly to a member's profile ----
 export const sendProfileGift = onCall(async (req) => {
-  const uid = requireAuth(req.auth?.uid);
+  const uid = requireMember(req);
+  await requireNotBanned(uid);
+  await limitCalls(uid, 'gift');
   const targetId = String(req.data?.targetId ?? '');
   const giftType = String(req.data?.giftType ?? '');
   const price = GIFT_PRICES[giftType];
@@ -273,7 +336,9 @@ export const sendProfileGift = onCall(async (req) => {
 
 // ---- Request a payout of earned coins (fulfilled manually via GCash) ----
 export const requestPayout = onCall(async (req) => {
-  const uid = requireAuth(req.auth?.uid);
+  const uid = requireMember(req);
+  await requireNotBanned(uid);
+  await limitCalls(uid, 'payout');
   const gcash = String(req.data?.gcash ?? '').trim();
   if (!/^(\+?63|0)9\d{9}$/.test(gcash.replace(/[\s-]/g, ''))) {
     throw new HttpsError('invalid-argument', 'invalid-gcash');
@@ -314,7 +379,9 @@ const BOOST_PACKAGES: Record<string, { coins: number; minutes: number }> = {
 };
 
 export const activateBoost = onCall(async (req) => {
-  const uid = requireAuth(req.auth?.uid);
+  const uid = requireMember(req);
+  await requireNotBanned(uid);
+  await limitCalls(uid, 'boost');
   const pkg = BOOST_PACKAGES[String(req.data?.packageId)];
   if (!pkg) throw new HttpsError('invalid-argument', 'Unknown boost package.');
 
@@ -357,11 +424,34 @@ export const activateBoost = onCall(async (req) => {
 // "Cloud Translation API" to be enabled on the project (see the deploy runbook).
 const translate = new Translate();
 
+// Translation is billed per character, so each member gets a daily allowance.
+// Counters live in rateLimits/{uid}, which no client can read or write.
+const TRANSLATE_CHARS_PER_DAY = 20_000;
+
+async function spendTranslateAllowance(uid: string, chars: number): Promise<void> {
+  const ref = db.collection('rateLimits').doc(uid);
+  const day = new Date().toISOString().slice(0, 10);
+  await db.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    const used = snap.data()?.translateDay === day ? Number(snap.data()?.translateChars ?? 0) : 0;
+    if (used + chars > TRANSLATE_CHARS_PER_DAY) {
+      throw new HttpsError('resource-exhausted', 'translate-limit');
+    }
+    tx.set(ref, { translateDay: day, translateChars: used + chars }, { merge: true });
+  });
+}
+
 export const translateText = onCall(async (req) => {
-  requireAuth(req.auth?.uid);
+  const uid = requireMember(req);
   const text = String(req.data?.text ?? '').slice(0, 2000);
   const target = String(req.data?.target ?? 'en');
+  if (!/^[a-z]{2,3}(-[A-Za-z]{2,4})?$/.test(target)) {
+    throw new HttpsError('invalid-argument', 'Unknown language.');
+  }
   if (!text.trim()) return { text: '' };
+  await requireNotBanned(uid);
+  await limitCalls(uid, 'translate');
+  await spendTranslateAllowance(uid, text.length);
   try {
     const [out] = await translate.translate(text, target);
     return { text: out };
@@ -466,6 +556,12 @@ export const onUserBanned = onDocumentCreated('bans/{userId}', async (event) => 
 const toMillis = (ts: any): number =>
   ts && typeof ts.toMillis === 'function' ? ts.toMillis() : (ts?._seconds ?? ts?.seconds ?? 0) * 1000;
 
+function publicName(p: Record<string, unknown>): string {
+  const first = typeof p.firstName === 'string' ? p.firstName.trim() : '';
+  if (first) return first;
+  return typeof p.name === 'string' ? p.name.trim() : '';
+}
+
 export const syncProfileIndex = onDocumentWritten(
   { document: 'profiles/{userId}', secrets: [ALGOLIA_ADMIN_KEY] },
   async (event) => {
@@ -482,7 +578,8 @@ export const syncProfileIndex = onDocumentWritten(
         indexName: 'profiles',
         body: {
           objectID: userId,
-          name: p.name ?? '',
+          // First name only: a surname never goes into the search index.
+          name: publicName(p),
           age: p.age ?? null,
           city: p.city ?? p.location ?? '',
           country: p.country ?? '',
@@ -528,3 +625,69 @@ export const syncPostIndex = onDocumentWritten(
     }
   },
 );
+
+// ---- Account deletion: remove a member's data once their login is deleted ----
+// The browser and the mobile app clear what their rules allow before deleting
+// the login. This runs afterwards with admin rights, so nothing is left behind
+// if that client-side pass was interrupted, and it removes what clients are not
+// allowed to delete (identity-check records, the other side of swipes).
+// Kept on purpose: wallets, purchases and payout requests (financial records),
+// reports and bans (safety records), as the privacy policy describes.
+async function deleteWhere(collection: string, field: string, uid: string): Promise<void> {
+  const snap = await db.collection(collection).where(field, '==', uid).get();
+  await deleteInBatches(snap.docs.map((d) => d.ref));
+}
+
+export const purgeDeletedUser = functionsV1.auth.user().onDelete(async (user) => {
+  const uid = user.uid;
+  const step = async (label: string, fn: () => Promise<unknown>): Promise<void> => {
+    try {
+      await fn();
+    } catch (e) {
+      console.error(`[account-deletion] ${label} failed for ${uid}`, e);
+    }
+  };
+
+  // Conversations, including every message in them.
+  await step('matches', async () => {
+    const [m1, m2] = await Promise.all([
+      db.collection('matches').where('user1Id', '==', uid).get(),
+      db.collection('matches').where('user2Id', '==', uid).get(),
+    ]);
+    for (const match of [...m1.docs, ...m2.docs]) await db.recursiveDelete(match.ref);
+  });
+
+  // Posts with their likes, comments and gifts.
+  await step('posts', async () => {
+    const posts = await db.collection('posts').where('authorId', '==', uid).get();
+    for (const post of posts.docs) await db.recursiveDelete(post.ref);
+  });
+
+  const owned: Array<[string, string]> = [
+    ['swipes', 'fromUserId'],
+    ['swipes', 'toUserId'],
+    ['follows', 'followerId'],
+    ['follows', 'followedId'],
+    ['groupMembers', 'userId'],
+    ['blocks', 'blockerId'],
+    ['calls', 'callerId'],
+    ['calls', 'calleeId'],
+    ['streams', 'hostId'],
+  ];
+  for (const [collection, field] of owned) {
+    await step(`${collection}.${field}`, () => deleteWhere(collection, field, uid));
+  }
+
+  // Single documents keyed by the member's id. The profile goes last so the
+  // search index trigger also drops them from search.
+  for (const collection of ['verifications', 'pushTokens', 'presence', 'subscriptions', 'credits', 'boosts', 'rateLimits']) {
+    await step(collection, () => db.collection(collection).doc(uid).delete());
+  }
+  await step('profile', () => db.recursiveDelete(db.collection('profiles').doc(uid)));
+
+  // Uploaded files: photos, chat photos, post media and identity documents.
+  const bucket = admin.storage().bucket();
+  for (const prefix of ['profile_images', 'profile-images', 'chat_images', 'post_media', 'verification']) {
+    await step(`storage ${prefix}`, () => bucket.deleteFiles({ prefix: `${prefix}/${uid}/` }));
+  }
+});

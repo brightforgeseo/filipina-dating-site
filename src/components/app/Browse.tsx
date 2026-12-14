@@ -3,13 +3,14 @@ import { Icon } from '../icons';
 import Sidebar from './Sidebar';
 import VerifyEmail from './VerifyEmail';
 import MatchModal, { type MatchInfo } from './MatchModal';
-import { useAuth } from '../../lib/useAuth';
+import { useAuth, useProfileGate } from '../../lib/useAuth';
 import { needsEmailVerification } from '../../lib/auth';
 import { getProfile, listProfiles, saveProfile, profileLocation, type Profile } from '../../lib/profiles';
 import { recordSwipe, getSwipedIds, getTodaySuperLikeCount, FREE_SUPER_LIKES_PER_DAY, type SwipeDirection } from '../../lib/matching';
 import { getBlockedIds } from '../../lib/blocking';
 import { markOnline } from '../../lib/presence';
 import { activateBoost, BOOST_PACKAGES, boostMsLeft } from '../../lib/boost';
+import { COINS_ENABLED } from '../../lib/features';
 import { useLang } from '../../i18n/react';
 import { COUNTRY_OPTIONS } from '../../lib/constants';
 
@@ -53,6 +54,7 @@ export default function Browse() {
   const { d } = useLang();
   const B = d.app.browse;
   const { user, loading } = useAuth();
+  useProfileGate(user, loading);
   const [me, setMe] = React.useState<Profile | null>(null);
   const [profiles, setProfiles] = React.useState<Profile[] | null>(null);
   const [prefs, setPrefs] = React.useState<Prefs>(DEFAULT_PREFS);
@@ -82,7 +84,7 @@ export default function Browse() {
   React.useEffect(() => {
     if (loading) return;
     if (!user) {
-      window.location.href = '/login';
+      window.location.href = '/login/';
       return;
     }
     if (needsEmailVerification(user)) return;
@@ -234,7 +236,7 @@ export default function Browse() {
               <span className="chip" style={{ background: 'rgba(255,255,255,0.92)', color: 'var(--muted)', border: 'none', padding: '3px 9px', fontSize: 10 }}>{B.activeRecently}</span>
             ) : null}
           </div>
-          <a href={`/app/profile?id=${p.id}`} className="absolute inset-x-0 bottom-0 p-6 text-white block" style={{ background: 'linear-gradient(transparent, rgba(0,0,0,0.65))' }}>
+          <a href={`/app/profile/?id=${p.id}`} className="absolute inset-x-0 bottom-0 p-6 text-white block" style={{ background: 'linear-gradient(transparent, rgba(0,0,0,0.65))' }}>
             <div className="font-display font-bold text-[34px] leading-none">{p.name}{p.age ? `, ${p.age}` : ''}</div>
             {!!profileLocation(p, (c) => d.options.countries[c] || c) && (
               <div className="text-[13px] mt-1.5 flex items-center gap-1 opacity-90">
@@ -259,7 +261,8 @@ export default function Browse() {
               <div className="text-[13px] text-muted mt-1">{B.sub}</div>
             </div>
             <div className="flex gap-2 items-center flex-wrap text-[13px]">
-              <button
+{COINS_ENABLED && (
+                            <button
                 onClick={() => setBoostOpen(true)}
                 className="px-3 py-2 rounded-xl border font-medium flex items-center gap-1.5"
                 style={boostActive
@@ -269,6 +272,7 @@ export default function Browse() {
               >
                 ⚡ {boostActive ? `Boosted · ${boostMinsLeft}m` : 'Boost'}
               </button>
+              )}
               <div className="flex rounded-xl border border-line overflow-hidden mr-1" role="group">
                 <button onClick={() => switchView('deck')} className={`px-3 py-2 text-[12px] font-medium ${view === 'deck' ? 'text-white' : 'bg-white text-ink-soft hover:bg-ivory'}`} style={view === 'deck' ? { background: 'var(--coral)' } : {}}>{B.viewCards}</button>
                 <button onClick={() => switchView('grid')} className={`px-3 py-2 text-[12px] font-medium ${view === 'grid' ? 'text-white' : 'bg-white text-ink-soft hover:bg-ivory'}`} style={view === 'grid' ? { background: 'var(--coral)' } : {}}>{B.viewGrid}</button>
@@ -363,7 +367,7 @@ export default function Browse() {
             <div className="grid grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-5 max-md:grid-cols-[repeat(auto-fill,minmax(160px,1fr))]">
               {visible.map((p) => (
                 <div key={p.id} className="bg-white border border-line rounded-2xl overflow-hidden flex flex-col transition hover:-translate-y-1 hover:shadow">
-                  <a href={`/app/profile?id=${p.id}`} className="aspect-[4/5] relative block" style={{ backgroundColor: 'var(--blush)', backgroundImage: p.images?.[0] ? `url(${p.images[0]})` : 'linear-gradient(135deg, var(--blush), var(--ivory-2))', backgroundSize: 'cover', backgroundPosition: 'center' }}>
+                  <a href={`/app/profile/?id=${p.id}`} className="aspect-[4/5] relative block" style={{ backgroundColor: 'var(--blush)', backgroundImage: p.images?.[0] ? `url(${p.images[0]})` : 'linear-gradient(135deg, var(--blush), var(--ivory-2))', backgroundSize: 'cover', backgroundPosition: 'center' }}>
                     {!p.images?.[0] && (
                       <div className="absolute inset-0 flex items-center justify-center font-display font-bold text-[80px] text-white/50">{p.name?.[0] || '?'}</div>
                     )}
@@ -397,7 +401,7 @@ export default function Browse() {
       </main>
       {match && <MatchModal match={match} d={d} onClose={() => setMatch(null)} />}
 
-      {boostOpen && (
+      {COINS_ENABLED && boostOpen && (
         <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-6" onClick={() => !boosting && setBoostOpen(false)}>
           <div className="card p-6 max-w-sm w-full" onClick={(e) => e.stopPropagation()}>
             <div className="text-center mb-4">

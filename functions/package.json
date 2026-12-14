@@ -7,7 +7,7 @@
   "main": "lib/index.js",
   "scripts": {
     "build": "tsc",
-    "deploy": "firebase deploy --only functions"
+    "deploy": "firebase deploy --only functions:default"
   },
   "dependencies": {
     "@google-cloud/translate": "^9.4.2",

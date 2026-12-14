@@ -1,5 +1,4 @@
 import {
-  addDoc,
   collection,
   doc,
   getDoc,
@@ -10,8 +9,8 @@ import {
   where,
 } from 'firebase/firestore';
 import { firebase } from './firebase';
-import type { Profile } from './profiles';
-import { deterministicMatchId, deterministicMatchParticipants } from './matchIds';
+import { publicName, type Profile } from './profiles';
+import { deterministicMatchId } from './matchIds';
 
 export type SwipeDirection = 'left' | 'right' | 'up';
 
@@ -31,15 +30,33 @@ export type Match = {
   lastMessageTime?: any;
 };
 
-const DEFAULT_AVATAR = '';
+// How long to wait for the server to make the match after a mutual like.
+const MATCH_WAIT_MS = 6000;
+const MATCH_POLL_MS = 600;
 
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+export function swipeId(fromUserId: string, toUserId: string): string {
+  return `${fromUserId}_${toUserId}`;
+}
+
+/**
+ * Record a pass, like or Super Like.
+ *
+ * The like is stored under the fixed id {from}_{to} (same as the app), so
+ * swiping the same person again replaces the earlier choice. The website does
+ * not create matches: when both people have liked each other the server makes
+ * the match (and enforces the Super Like allowance). We only wait a few
+ * seconds for it to appear so the "It's a match" moment can be shown; if it
+ * takes longer, the match still turns up in Messages with a notification.
+ */
 export async function recordSwipe(
   fromUserId: string,
   toUserId: string,
   direction: SwipeDirection
 ): Promise<{ matched: boolean; matchedName?: string }> {
   const { db } = firebase();
-  await addDoc(collection(db, 'swipes'), {
+  await setDoc(doc(db, 'swipes', swipeId(fromUserId, toUserId)), {
     fromUserId,
     toUserId,
     direction,
@@ -48,6 +65,7 @@ export async function recordSwipe(
 
   if (direction !== 'right' && direction !== 'up') return { matched: false };
 
+  // Has the other person already liked us? (We may read likes aimed at us.)
   const reciprocal = await getDocs(
     query(
       collection(db, 'swipes'),
@@ -55,40 +73,20 @@ export async function recordSwipe(
       where('toUserId', '==', fromUserId),
       where('direction', 'in', ['right', 'up'])
     )
-  );
-  if (reciprocal.empty) return { matched: false };
+  ).catch(() => null);
+  if (!reciprocal || reciprocal.empty) return { matched: false };
 
-  const existing = await findExistingMatch(fromUserId, toUserId);
-  if (existing) {
-    return { matched: true, matchedName: existing.user1Id === fromUserId ? existing.user2Name : existing.user1Name };
+  const deadline = Date.now() + MATCH_WAIT_MS;
+  for (;;) {
+    const existing = await findExistingMatch(fromUserId, toUserId).catch(() => null);
+    if (existing) {
+      const other = await getDoc(doc(db, 'profiles', toUserId)).catch(() => null);
+      const stored = existing.user1Id === fromUserId ? existing.user2Name : existing.user1Name;
+      return { matched: true, matchedName: publicName(other?.data() as any, stored || '') || undefined };
+    }
+    if (Date.now() >= deadline) return { matched: false };
+    await sleep(MATCH_POLL_MS);
   }
-
-  const [fromUserProfile, toUserProfile] = await Promise.all([
-    getDoc(doc(db, 'profiles', fromUserId)),
-    getDoc(doc(db, 'profiles', toUserId)),
-  ]);
-  const profileById: Record<string, any> = {
-    [fromUserId]: fromUserProfile.data() || {},
-    [toUserId]: toUserProfile.data() || {},
-  };
-  const { user1Id, user2Id } = deterministicMatchParticipants(fromUserId, toUserId);
-  const user1Data = profileById[user1Id] || {};
-  const user2Data = profileById[user2Id] || {};
-  const matchId = deterministicMatchId(fromUserId, toUserId);
-
-  await setDoc(doc(db, 'matches', matchId), {
-    user1Id,
-    user2Id,
-    user1Name: user1Data.name || 'User',
-    user2Name: user2Data.name || 'User',
-    user1Photo: user1Data.images?.[0] || DEFAULT_AVATAR,
-    user2Photo: user2Data.images?.[0] || DEFAULT_AVATAR,
-    createdAt: serverTimestamp(),
-    lastMessage: null,
-    lastMessageTime: null,
-  });
-
-  return { matched: true, matchedName: profileById[toUserId]?.name };
 }
 
 export async function getSwipedIds(userId: string): Promise<Set<string>> {
@@ -136,7 +134,8 @@ export async function getLikers(userId: string): Promise<Liker[]> {
   docs.forEach((p) => {
     if (!p.exists()) return;
     const { id: _ignoredId, ...profileData } = p.data() as any;
-    out.push({ profile: { ...profileData, id: p.id }, superLike: byUser.get(p.id) ?? false });
+    delete profileData.lastName;
+    out.push({ profile: { ...profileData, name: publicName(profileData, ''), id: p.id }, superLike: byUser.get(p.id) ?? false });
   });
   return out;
 }

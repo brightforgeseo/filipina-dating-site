@@ -9,11 +9,15 @@
     "build": "astro build",
     "check": "tsc --noEmit",
     "preview": "astro preview",
-    "astro": "astro"
+    "astro": "astro",
+    "test": "node --test tests/gap-article-integration.test.cjs tests/gap-commercial.test.cjs tests/gap-discoverability.test.cjs tests/launch-handler.test.mjs tests/launch-list.test.cjs tests/marketing-trust.test.cjs tests/private-test-render.test.cjs tests/source-guards.test.cjs && python3 tests/permissions.test.py",
+    "test:rules": "firebase emulators:exec --only firestore,storage --project demo-filwest-site \"node --test --test-concurrency=1 tests/private-beta-security.test.cjs tests/verification-privacy.test.cjs tests/rules/firestore-launch.test.cjs tests/rules/storage-launch.test.cjs tests/rules/unified-contract.test.cjs\""
   },
   "dependencies": {
     "@astrojs/react": "^3.6.2",
     "@astrojs/tailwind": "^5.1.2",
+    "@fontsource/inter": "^5.3.2",
+    "@fontsource/poppins": "^5.3.1",
     "@netlify/blobs": "^11.1.1",
     "agora-rtc-sdk-ng": "^4.24.4",
     "algoliasearch": "^5.54.0",

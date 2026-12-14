@@ -452,6 +452,7 @@ export default function Chat() {
                     value={text}
                     onChange={(e) => { setText(e.target.value); handleTyping(); }}
                     onKeyDown={(e) => e.key === 'Enter' && !sending && send()}
+                    maxLength={5000}
                     placeholder={C.typeMessage}
                     className="flex-1 px-4 py-3 border border-line rounded-full bg-ivory text-sm outline-none focus:border-coral"
                   />

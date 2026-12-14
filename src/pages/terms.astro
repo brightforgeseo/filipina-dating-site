@@ -1,9 +1,12 @@
 ---
 import Legal from '../layouts/Legal.astro';
 import { SUPPORT_EMAIL } from '../lib/constants';
+import LegalDetail from '../components/LegalDetail.astro';
 ---
 <Legal title="Terms of Service — FilWest" eyebrow="Legal" heading="Terms of Service." updated="June 10, 2026">
   <p>Welcome to FilWest. These Terms of Service ("Terms") govern your use of the FilWest website, mobile app, and related services (together, the "Service"). By creating an account or using the Service, you agree to these Terms. If you do not agree, do not use the Service.</p>
+
+  <p id="who-we-are">FilWest is operated by <LegalDetail field="companyName" />, <LegalDetail field="registeredAddress" /> ("FilWest", "we", "us").</p>
 
   <h2>1. Who can use FilWest</h2>
   <ul>
@@ -53,6 +56,9 @@ import { SUPPORT_EMAIL } from '../lib/constants';
   <h2>10. Changes to these Terms</h2>
   <p>We may update these Terms from time to time. If we make material changes we will notify you through the Service or by email before they take effect. Continuing to use the Service after changes take effect means you accept the updated Terms.</p>
 
+  <h2 id="governing-law">10a. Governing law</h2>
+  <p>These Terms are governed by the laws of <LegalDetail field="governingLaw" />. This does not take away any consumer rights you have under the law of the country you live in.</p>
+
   <h2>11. Contact</h2>
-  <p>Questions about these Terms? Contact us at <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>.</p>
+  <p>Questions about these Terms? Contact us at <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>, or write to <LegalDetail field="companyName" />, <LegalDetail field="registeredAddress" />.</p>
 </Legal>

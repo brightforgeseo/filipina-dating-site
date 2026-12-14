@@ -1,6 +1,7 @@
 ---
 import Legal from '../layouts/Legal.astro';
 import { SUPPORT_EMAIL } from '../lib/constants';
+import LegalDetail from '../components/LegalDetail.astro';
 ---
 <Legal title="Privacy Policy — FilWest" eyebrow="Legal" heading="Privacy Policy." updated="14 December 2026">
   <p>This Privacy Policy explains what information FilWest collects, how we use it, and the choices you have. It applies to the FilWest website and mobile app (the "Service").</p>
@@ -41,7 +42,6 @@ import { SUPPORT_EMAIL } from '../lib/constants';
     <li><strong>Translation:</strong> when you ask for a message to be translated, its text is sent to Google Cloud Translation.</li>
     <li><strong>Notifications:</strong> if you allow notifications, Firebase Cloud Messaging stores a token for your browser or phone so we can reach it.</li>
     <li><strong>Payments:</strong> coin purchases on the website are handled by Stripe. We never see or store your card number.</li>
-    <li><strong>Fonts:</strong> our pages load fonts from Google Fonts, so Google receives your IP address when a page loads.</li>
   </ul>
 
   <h2 id="cookies">4b. Cookies and browser storage</h2>
@@ -60,5 +60,6 @@ import { SUPPORT_EMAIL } from '../lib/constants';
   <p>We may update this Privacy Policy from time to time. If we make material changes we will notify you through the Service or by email before they take effect.</p>
 
   <h2>9. Contact</h2>
+  <p id="who-is-responsible">The business responsible for your personal information is <LegalDetail field="companyName" />, <LegalDetail field="registeredAddress" />.</p>
   <p>Privacy questions or requests: <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>.</p>
 </Legal>

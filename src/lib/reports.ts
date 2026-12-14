@@ -5,6 +5,18 @@ import { firebase } from './firebase';
 export const REPORT_REASONS = ['fake', 'money', 'abusive', 'other'] as const;
 export type ReportReason = (typeof REPORT_REASONS)[number];
 
+// The finer-grained category the app stores next to `reason`.
+const CATEGORY: Record<ReportReason, string> = {
+  fake: 'fake_profile',
+  money: 'scam',
+  abusive: 'harassment',
+  other: 'other',
+};
+
+export const MAX_REPORT_DETAILS = 1000;
+
+// Same document shape as the app (utils/moderation.ts in the app repo), so the
+// moderation queue reads reports from both in one way.
 export async function submitReport(input: {
   reporterId: string;
   targetId: string;
@@ -18,11 +30,15 @@ export async function submitReport(input: {
   const payload: Record<string, any> = {
     reporterId: input.reporterId,
     targetId: input.targetId,
+    reportedUserId: input.targetId,
     reason: input.reason,
+    category: CATEGORY[input.reason] ?? 'other',
+    details: (input.details || '').trim().slice(0, MAX_REPORT_DETAILS),
     status: 'open',
+    source: 'web',
     createdAt: serverTimestamp(),
+    timestamp: serverTimestamp(),
   };
-  if (input.details?.trim()) payload.details = input.details.trim();
   if (input.matchId) payload.matchId = input.matchId;
   if (input.messageId) payload.messageId = input.messageId;
   if (input.messageText) payload.messageText = input.messageText.slice(0, 500);

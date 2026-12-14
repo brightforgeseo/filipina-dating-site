@@ -5,11 +5,14 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { initializeTestEnvironment, assertFails, assertSucceeds } = require('@firebase/rules-unit-testing');
-const { ref, uploadBytes, getBytes, listAll, deleteObject } =
-  require('node:module').createRequire(require.resolve('@firebase/rules-unit-testing'))('firebase/storage');
+const req = require('node:module').createRequire(require.resolve('@firebase/rules-unit-testing'));
+const { ref, uploadBytes, getBytes, listAll, deleteObject } = req('firebase/storage');
+const { doc, setDoc } = req('firebase/firestore');
 
 const host = process.env.FIREBASE_STORAGE_EMULATOR_HOST;
 assert.match(host || '', /^(127\.0\.0\.1|localhost):\d+$/, 'Refuse non-local/missing emulator');
+const fsHost = process.env.FIRESTORE_EMULATOR_HOST;
+assert.match(fsHost || '', /^(127\.0\.0\.1|localhost):\d+$/, 'Refuse non-local/missing Firestore emulator');
 const root = path.resolve(__dirname, '../..');
 let env;
 const bucket = uid => (uid ? env.authenticatedContext(uid).storage() : env.unauthenticatedContext().storage());
@@ -21,11 +24,18 @@ const seed = (file, meta = jpeg) => env.withSecurityRulesDisabled(ctx => uploadB
 before(async () => {
   const [hostname, port] = host.split(':');
   env = await initializeTestEnvironment({
-    projectId: 'demo-filwest-launch-site',
+    // Chat media rules look the match up in Firestore, which only works
+    // inside the project the emulators were started for.
+    projectId: process.env.GCLOUD_PROJECT || 'demo-filwest-site',
+    firestore: { host: fsHost.split(':')[0], port: Number(fsHost.split(':')[1]), rules: fs.readFileSync(path.join(root, 'firestore.rules'), 'utf8') },
     storage: { host: hostname, port: Number(port), rules: fs.readFileSync(path.join(root, 'storage.rules'), 'utf8') },
   });
 });
-beforeEach(async () => { await env.clearStorage(); });
+beforeEach(async () => {
+  await env.clearStorage();
+  await env.clearFirestore();
+  await env.withSecurityRulesDisabled(ctx => setDoc(doc(ctx.firestore(), 'matches', 'alice_bob'), { user1Id: 'alice', user2Id: 'bob' }));
+});
 after(async () => { if (env) await env.cleanup(); });
 
 // ---- Profile photos ----
@@ -69,10 +79,16 @@ test('another member cannot browse or fetch private chat photos', async () => {
 });
 
 // ---- Shared chat media (web video + mobile) ----
-test('signed-in member can add chat media and read it back', async () => {
+test('a member of the match can add chat media and read it back', async () => {
   await assertSucceeds(put('alice', 'chat-media/alice_bob/1.jpg'));
   await assertSucceeds(put('alice', 'chat-media/alice_bob/2.mp4', bytes(), { contentType: 'video/mp4' }));
   await assertSucceeds(getBytes(ref(bucket('alice'), 'chat-media/alice_bob/1.jpg')));
+  await assertSucceeds(getBytes(ref(bucket('bob'), 'chat-media/alice_bob/1.jpg')));
+});
+test('someone outside the match cannot add or open its chat media', async () => {
+  await seed('chat-media/alice_bob/1.jpg');
+  await assertFails(put('mallory', 'chat-media/alice_bob/9.jpg'));
+  await assertFails(getBytes(ref(bucket('mallory'), 'chat-media/alice_bob/1.jpg')));
 });
 test('chat media folders cannot be listed, so one chat cannot be browsed from another', async () => {
   await seed('chat-media/alice_bob/1.jpg');

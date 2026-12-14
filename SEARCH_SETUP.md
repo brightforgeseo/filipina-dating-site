@@ -49,7 +49,7 @@ const client = algoliasearch(process.env.ALGOLIA_APP_ID, process.env.ALGOLIA_ADM
   const profiles = await db.collection('profiles').get();
   await client.saveObjects({ indexName: 'profiles', objects: profiles.docs.map((d) => {
     const p = d.data();
-    return { objectID: d.id, name: p.name ?? '', age: p.age ?? null, city: p.city ?? p.location ?? '',
+    return { objectID: d.id, name: (p.firstName || p.name || '').trim(), age: p.age ?? null, city: p.city ?? p.location ?? '',
       country: p.country ?? '', gender: p.gender ?? '', bio: p.bio ?? '',
       interests: Array.isArray(p.interests) ? p.interests : [],
       image: Array.isArray(p.images) ? (p.images[0] ?? '') : '', verified: p.verified === true };

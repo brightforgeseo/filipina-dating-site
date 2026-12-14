@@ -45,6 +45,43 @@ function requireAuth(uid: string | undefined): string {
   return uid;
 }
 
+// App Check: the website attaches a token when it has a site key. Requests
+// without one are only refused when APP_CHECK_ENFORCED=true is set in
+// functions/.env, so this is off until the team switches it on.
+const APP_CHECK_ENFORCED = process.env.APP_CHECK_ENFORCED === 'true';
+
+function requireMember(req: { auth?: { uid?: string } | null; app?: unknown }): string {
+  if (APP_CHECK_ENFORCED && !req.app) {
+    throw new HttpsError('failed-precondition', 'app-check-required');
+  }
+  return requireAuth(req.auth?.uid);
+}
+
+// Per-member call limits. Counters live in rateLimits/{uid} (no client can
+// read or write it) under limits.<name>, so they never collide with the
+// counters the app's functions keep in the same document.
+const CALL_LIMITS: Record<string, { max: number; windowSeconds: number }> = {
+  checkout: { max: 10, windowSeconds: 60 * 60 },
+  gift: { max: 60, windowSeconds: 10 * 60 },
+  payout: { max: 5, windowSeconds: 24 * 60 * 60 },
+  boost: { max: 10, windowSeconds: 60 * 60 },
+  translate: { max: 120, windowSeconds: 10 * 60 },
+};
+
+async function limitCalls(uid: string, name: keyof typeof CALL_LIMITS): Promise<void> {
+  const { max, windowSeconds } = CALL_LIMITS[name];
+  const ref = db.collection('rateLimits').doc(uid);
+  const now = Date.now();
+  await db.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    const cur = snap.data()?.limits?.[name] as { start?: number; count?: number } | undefined;
+    const live = cur && typeof cur.start === 'number' && now - cur.start < windowSeconds * 1000;
+    const count = live ? Number(cur?.count ?? 0) : 0;
+    if (count >= max) throw new HttpsError('resource-exhausted', 'too-many-requests');
+    tx.set(ref, { limits: { [name]: { start: live ? cur!.start : now, count: count + 1 } } }, { merge: true });
+  });
+}
+
 // Banned members keep their login until it is removed, so every callable that
 // moves coins or costs money checks the ban list itself.
 async function requireNotBanned(uid: string): Promise<void> {
@@ -54,8 +91,9 @@ async function requireNotBanned(uid: string): Promise<void> {
 
 // ---- Buy coins: create a Stripe Checkout session ----
 export const createCoinCheckout = onCall({ secrets: [STRIPE_SECRET_KEY] }, async (req) => {
-  const uid = requireAuth(req.auth?.uid);
+  const uid = requireMember(req);
   await requireNotBanned(uid);
+  await limitCalls(uid, 'checkout');
   const pkg = COIN_PACKAGES[String(req.data?.packageId)];
   if (!pkg) throw new HttpsError('invalid-argument', 'Unknown coin package.');
 
@@ -141,8 +179,9 @@ export const stripeWebhook = onRequest(
 
 // ---- Send a paid gift: debit sender, credit the post author's earnings ----
 export const sendPaidGift = onCall(async (req) => {
-  const uid = requireAuth(req.auth?.uid);
+  const uid = requireMember(req);
   await requireNotBanned(uid);
+  await limitCalls(uid, 'gift');
   const postId = String(req.data?.postId ?? '');
   const giftType = String(req.data?.giftType ?? '');
   const price = GIFT_PRICES[giftType];
@@ -189,8 +228,9 @@ export const sendPaidGift = onCall(async (req) => {
 
 // ---- Send a paid gift inside a live stream ----
 export const sendStreamGift = onCall(async (req) => {
-  const uid = requireAuth(req.auth?.uid);
+  const uid = requireMember(req);
   await requireNotBanned(uid);
+  await limitCalls(uid, 'gift');
   const streamId = String(req.data?.streamId ?? '');
   const giftType = String(req.data?.giftType ?? '');
   const price = GIFT_PRICES[giftType];
@@ -248,8 +288,9 @@ export const sendStreamGift = onCall(async (req) => {
 
 // ---- Send a paid gift directly to a member's profile ----
 export const sendProfileGift = onCall(async (req) => {
-  const uid = requireAuth(req.auth?.uid);
+  const uid = requireMember(req);
   await requireNotBanned(uid);
+  await limitCalls(uid, 'gift');
   const targetId = String(req.data?.targetId ?? '');
   const giftType = String(req.data?.giftType ?? '');
   const price = GIFT_PRICES[giftType];
@@ -295,8 +336,9 @@ export const sendProfileGift = onCall(async (req) => {
 
 // ---- Request a payout of earned coins (fulfilled manually via GCash) ----
 export const requestPayout = onCall(async (req) => {
-  const uid = requireAuth(req.auth?.uid);
+  const uid = requireMember(req);
   await requireNotBanned(uid);
+  await limitCalls(uid, 'payout');
   const gcash = String(req.data?.gcash ?? '').trim();
   if (!/^(\+?63|0)9\d{9}$/.test(gcash.replace(/[\s-]/g, ''))) {
     throw new HttpsError('invalid-argument', 'invalid-gcash');
@@ -337,8 +379,9 @@ const BOOST_PACKAGES: Record<string, { coins: number; minutes: number }> = {
 };
 
 export const activateBoost = onCall(async (req) => {
-  const uid = requireAuth(req.auth?.uid);
+  const uid = requireMember(req);
   await requireNotBanned(uid);
+  await limitCalls(uid, 'boost');
   const pkg = BOOST_PACKAGES[String(req.data?.packageId)];
   if (!pkg) throw new HttpsError('invalid-argument', 'Unknown boost package.');
 
@@ -399,7 +442,7 @@ async function spendTranslateAllowance(uid: string, chars: number): Promise<void
 }
 
 export const translateText = onCall(async (req) => {
-  const uid = requireAuth(req.auth?.uid);
+  const uid = requireMember(req);
   const text = String(req.data?.text ?? '').slice(0, 2000);
   const target = String(req.data?.target ?? 'en');
   if (!/^[a-z]{2,3}(-[A-Za-z]{2,4})?$/.test(target)) {
@@ -407,6 +450,7 @@ export const translateText = onCall(async (req) => {
   }
   if (!text.trim()) return { text: '' };
   await requireNotBanned(uid);
+  await limitCalls(uid, 'translate');
   await spendTranslateAllowance(uid, text.length);
   try {
     const [out] = await translate.translate(text, target);
@@ -512,6 +556,12 @@ export const onUserBanned = onDocumentCreated('bans/{userId}', async (event) => 
 const toMillis = (ts: any): number =>
   ts && typeof ts.toMillis === 'function' ? ts.toMillis() : (ts?._seconds ?? ts?.seconds ?? 0) * 1000;
 
+function publicName(p: Record<string, unknown>): string {
+  const first = typeof p.firstName === 'string' ? p.firstName.trim() : '';
+  if (first) return first;
+  return typeof p.name === 'string' ? p.name.trim() : '';
+}
+
 export const syncProfileIndex = onDocumentWritten(
   { document: 'profiles/{userId}', secrets: [ALGOLIA_ADMIN_KEY] },
   async (event) => {
@@ -528,7 +578,8 @@ export const syncProfileIndex = onDocumentWritten(
         indexName: 'profiles',
         body: {
           objectID: userId,
-          name: p.name ?? '',
+          // First name only: a surname never goes into the search index.
+          name: publicName(p),
           age: p.age ?? null,
           city: p.city ?? p.location ?? '',
           country: p.country ?? '',

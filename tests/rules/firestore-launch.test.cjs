@@ -113,12 +113,20 @@ test('swipes cannot be forged, aimed at yourself, use unknown directions, or com
 
 // ---- Matches ----
 const matchDoc = (a, b) => ({ user1Id: a, user2Id: b, user1Name: 'A', user2Name: 'B', user1Photo: '', user2Photo: '', createdAt: serverTimestamp(), lastMessage: null, lastMessageTime: null });
-test('either member can create the match under the shared deterministic id', async () => {
+const likeFrom = (from, to) => seed(store => setDoc(doc(store, 'swipes', `${from}_${to}`), { fromUserId: from, toUserId: to, direction: 'right' }));
+test('a member who has been liked can create the match under the shared deterministic id', async () => {
+  await likeFrom('alice', 'carl');
   await assertSucceeds(setDoc(doc(db('carl'), 'matches', 'alice_carl'), matchDoc('alice', 'carl')));
   // Mixed-case uids sort the same way in the apps (JavaScript) and in rules.
+  await likeFrom('alice', 'Zed');
   await assertSucceeds(setDoc(doc(db('Zed'), 'matches', 'Zed_alice'), matchDoc('Zed', 'alice')));
 });
+test('match cannot be created without the other person\'s like', async () => {
+  await assertFails(setDoc(doc(db('carl'), 'matches', 'alice_carl'), matchDoc('alice', 'carl')));
+});
 test('match cannot be created for two other people, with yourself, or under a made-up id', async () => {
+  await likeFrom('alice', 'carl');
+  await likeFrom('carl', 'alice');
   await assertFails(setDoc(doc(db('mallory'), 'matches', 'alice_carl'), matchDoc('alice', 'carl')));
   await assertFails(setDoc(doc(db('alice'), 'matches', 'alice_alice'), matchDoc('alice', 'alice')));
   await assertFails(setDoc(doc(db('carl'), 'matches', 'random-id'), matchDoc('alice', 'carl')));
@@ -126,9 +134,11 @@ test('match cannot be created for two other people, with yourself, or under a ma
   await assertFails(addDoc(collection(db('carl'), 'matches'), matchDoc('alice', 'carl')));
 });
 test('banned member cannot create a match', async () => {
+  await likeFrom('alice', 'banned');
   await assertFails(setDoc(doc(db('banned'), 'matches', 'alice_banned'), matchDoc('alice', 'banned')));
 });
 test('blocked member cannot re-create a match with the person who blocked them', async () => {
+  await likeFrom('alice', 'carl');
   await seed(store => setDoc(doc(store, 'blocks', 'alice_carl'), { blockerId: 'alice', blockedId: 'carl', blockedUserId: 'carl' }));
   await assertFails(setDoc(doc(db('carl'), 'matches', 'alice_carl'), matchDoc('alice', 'carl')));
 });

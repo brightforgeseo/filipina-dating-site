@@ -3,7 +3,7 @@ import { Icon } from '../icons';
 import Sidebar from './Sidebar';
 import VerifyEmail from './VerifyEmail';
 import MatchModal, { type MatchInfo } from './MatchModal';
-import { useAuth } from '../../lib/useAuth';
+import { useAuth, useProfileGate } from '../../lib/useAuth';
 import { needsEmailVerification } from '../../lib/auth';
 import { getProfile, listProfiles, saveProfile, profileLocation, type Profile } from '../../lib/profiles';
 import { recordSwipe, getSwipedIds, getTodaySuperLikeCount, FREE_SUPER_LIKES_PER_DAY, type SwipeDirection } from '../../lib/matching';
@@ -53,6 +53,7 @@ export default function Browse() {
   const { d } = useLang();
   const B = d.app.browse;
   const { user, loading } = useAuth();
+  useProfileGate(user, loading);
   const [me, setMe] = React.useState<Profile | null>(null);
   const [profiles, setProfiles] = React.useState<Profile[] | null>(null);
   const [prefs, setPrefs] = React.useState<Prefs>(DEFAULT_PREFS);

@@ -4,7 +4,7 @@ import { GiftButton, giftCatalogItem } from './GiftButton';
 import Sidebar from './Sidebar';
 import VerifyEmail from './VerifyEmail';
 import ReportDialog, { type ReportTarget } from './ReportDialog';
-import { useAuth } from '../../lib/useAuth';
+import { useAuth, useProfileGate } from '../../lib/useAuth';
 import { needsEmailVerification } from '../../lib/auth';
 import { getProfile, type Profile } from '../../lib/profiles';
 import { markOnline } from '../../lib/presence';
@@ -24,6 +24,7 @@ export default function Live() {
   const { d } = useLang();
   const L = d.app.live;
   const { user, loading } = useAuth();
+  useProfileGate(user, loading);
   const [me, setMe] = React.useState<Profile | null>(null);
   const [report, setReport] = React.useState<ReportTarget | null>(null);
 

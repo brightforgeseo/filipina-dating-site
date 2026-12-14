@@ -1,5 +1,5 @@
 import React from 'react';
-import { useAuth } from '../../lib/useAuth';
+import { useAuth, useProfileGate } from '../../lib/useAuth';
 import { getBlockedIds } from '../../lib/blocking';
 import {
   searchEnabled,
@@ -11,6 +11,7 @@ import {
 
 export default function Search() {
   const { user, loading } = useAuth();
+  useProfileGate(user, loading);
   const [q, setQ] = React.useState('');
   const [profiles, setProfiles] = React.useState<ProfileHit[]>([]);
   const [posts, setPosts] = React.useState<PostHit[]>([]);

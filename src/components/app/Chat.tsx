@@ -2,7 +2,7 @@ import React from 'react';
 import { Icon } from '../icons';
 import Sidebar from './Sidebar';
 import VerifyEmail from './VerifyEmail';
-import { useAuth } from '../../lib/useAuth';
+import { useAuth, useProfileGate } from '../../lib/useAuth';
 import { needsEmailVerification } from '../../lib/auth';
 import { getProfile, type Profile } from '../../lib/profiles';
 import { blockUser, getBlockedIds, unmatch } from '../../lib/blocking';
@@ -40,6 +40,7 @@ export default function Chat() {
   const C = d.app.chat;
   const time = d.app.time;
   const { user, loading } = useAuth();
+  useProfileGate(user, loading);
   const [me, setMe] = React.useState<Profile | null>(null);
   const [conversations, setConversations] = React.useState<Conversation[] | null>(null);
   const [openId, setOpenId] = React.useState<string | null>(null);

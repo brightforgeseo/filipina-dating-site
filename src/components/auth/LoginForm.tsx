@@ -66,19 +66,19 @@ export default function LoginForm({ lang = 'en' }: { lang?: Lang }) {
             <p className="text-[15px] text-ink-soft mt-2.5 mb-8">{A.sub}</p>
             <form onSubmit={submit} className="flex flex-col gap-3.5">
               <div className="field">
-                <label>{A.email}</label>
-                <input type="email" required autoComplete="email" value={email} onChange={e => setEmail(e.target.value)} />
+                <label htmlFor="li-email">{A.email}</label>
+                <input id="li-email" type="email" required autoComplete="email" value={email} onChange={e => setEmail(e.target.value)} />
               </div>
               <div className="field">
                 <div className="flex justify-between items-baseline">
-                  <label>{A.password}</label>
+                  <label htmlFor="li-password">{A.password}</label>
                   <button type="button" onClick={() => { setMode('reset'); setErr(null); }} className="text-xs text-coral font-semibold hover:underline underline-offset-2">
                     {A.forgot}
                   </button>
                 </div>
-                <input type="password" required autoComplete="current-password" value={pw} onChange={e => setPw(e.target.value)} />
+                <input id="li-password" type="password" required autoComplete="current-password" value={pw} onChange={e => setPw(e.target.value)} />
               </div>
-              {err && <div className="text-sm px-3 py-2 rounded-lg" style={{ background: 'rgba(255,20,147,0.08)', color: 'var(--coral)' }}>{err}</div>}
+              {err && <div role="alert" className="text-sm px-3 py-2 rounded-lg" style={{ background: 'rgba(255,20,147,0.08)', color: 'var(--coral)' }}>{err}</div>}
               <button type="submit" disabled={busy} className="btn btn-primary btn-lg justify-center mt-2 disabled:opacity-60">
                 {busy ? A.busy : A.cta} <Icon.Arrow />
               </button>
@@ -105,10 +105,10 @@ export default function LoginForm({ lang = 'en' }: { lang?: Lang }) {
             ) : (
               <form onSubmit={submitReset} className="flex flex-col gap-3.5">
                 <div className="field">
-                  <label>{A.email}</label>
-                  <input type="email" required autoComplete="email" value={email} onChange={e => setEmail(e.target.value)} />
+                  <label htmlFor="li-reset-email">{A.email}</label>
+                  <input id="li-reset-email" type="email" required autoComplete="email" value={email} onChange={e => setEmail(e.target.value)} />
                 </div>
-                {err && <div className="text-sm px-3 py-2 rounded-lg" style={{ background: 'rgba(255,20,147,0.08)', color: 'var(--coral)' }}>{err}</div>}
+                {err && <div role="alert" className="text-sm px-3 py-2 rounded-lg" style={{ background: 'rgba(255,20,147,0.08)', color: 'var(--coral)' }}>{err}</div>}
                 <button type="submit" disabled={busy} className="btn btn-primary btn-lg justify-center mt-2 disabled:opacity-60">
                   {busy ? A.resetBusy : A.resetCta} <Icon.Arrow />
                 </button>

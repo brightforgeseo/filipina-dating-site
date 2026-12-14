@@ -4,7 +4,7 @@ import Sidebar from './Sidebar';
 import VerifyEmail from './VerifyEmail';
 import MatchModal, { type MatchInfo } from './MatchModal';
 import ReportDialog, { type ReportTarget } from './ReportDialog';
-import { useAuth } from '../../lib/useAuth';
+import { useAuth, useProfileGate } from '../../lib/useAuth';
 import { needsEmailVerification } from '../../lib/auth';
 import { getProfile, type Profile } from '../../lib/profiles';
 import { getBlockedIds } from '../../lib/blocking';
@@ -27,6 +27,7 @@ export default function ForYou() {
   const { d } = useLang();
   const F = d.app.foryou;
   const { user, loading } = useAuth();
+  useProfileGate(user, loading);
   const [me, setMe] = React.useState<Profile | null>(null);
   const [posts, setPosts] = React.useState<Post[] | null>(null);
   const [error, setError] = React.useState(false);

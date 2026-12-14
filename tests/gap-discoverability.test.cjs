@@ -38,3 +38,16 @@ test('canonical is absolute, query-free and uses the preferred path per locale',
     assert.ok(tags[0].includes(`href="https://filipinawest.com${preferred}"`),tags[0]);
   }
 });
+test("sitemap lists every indexable built page and nothing that is noindex", () => {
+  const dist = path.join(root, "dist");
+  const walk = dir => fs.readdirSync(dir, { withFileTypes: true }).flatMap(e => e.isDirectory() ? walk(path.join(dir, e.name)) : e.name === "index.html" ? [path.join(dir, e.name)] : []);
+  const norm = p => p.replace(/\/+$/, "") || "/";
+  const indexable = new Set(), hidden = new Set();
+  for (const file of walk(dist)) {
+    const route = norm("/" + path.relative(dist, path.dirname(file)).split(path.sep).join("/"));
+    (/<meta\b[^>]*name="robots"[^>]*content="noindex/.test(fs.readFileSync(file, "utf8")) ? hidden : indexable).add(route);
+  }
+  const listed = new Set([...fs.readFileSync(path.join(dist, "sitemap.xml"), "utf8").matchAll(/<loc>https:\/\/filipinawest\.com([^<]*)<\/loc>/g)].map(m => norm(m[1])));
+  assert.deepEqual([...indexable].filter(r => !listed.has(r)), [], "indexable pages missing from sitemap");
+  assert.deepEqual([...listed].filter(r => !indexable.has(r)), [], "sitemap entries that are not indexable pages");
+});

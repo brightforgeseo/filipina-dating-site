@@ -28,29 +28,42 @@ service firebase.storage {
     }
 
     // Mobile profile photos: profile-images/{uid}/...
+    // A single photo stays publicly fetchable (the app shows them before
+    // sign-in), but nobody anonymous can list a member's whole folder.
     match /profile-images/{userId}/{allPaths=**} {
-      allow read: if true;
+      allow get: if true;
+      allow list: if isSignedIn();
       allow write: if isOwner(userId)
         && isImage()
         && request.resource.size <= 5 * 1024 * 1024;
       allow delete: if isOwner(userId);
     }
 
-    // Photos sent in chat by web clients.
+    // Photos sent in chat by web clients. Private: only the sender can read
+    // or list the folder. The other member of the chat opens the photo through
+    // the download link stored in the message, which does not use these rules.
     match /chat_images/{userId}/{allPaths=**} {
-      allow read: if isSignedIn();
+      allow read: if isOwner(userId);
       allow write: if isOwner(userId)
         && isImage()
         && request.resource.size <= 5 * 1024 * 1024;
       allow delete: if isOwner(userId);
     }
 
-    // Mobile chat media: chat-media/{matchId}/...
+    // Chat media shared by both apps: chat-media/{matchId}/...
+    // Files are write-once (no overwriting or deleting someone else's media)
+    // and the folder cannot be listed, so a member cannot browse another
+    // chat's photos and videos. The uploader fetches the download link once.
+    // KNOWN GAP: membership of the match is not checked here; that needs
+    // cross-service rules (firestore.get) enabled on the project.
     match /chat-media/{matchId}/{allPaths=**} {
-      allow read: if isSignedIn();
-      allow write: if isSignedIn()
+      allow get: if isSignedIn();
+      allow list: if false;
+      allow create: if isSignedIn()
+        && resource == null
         && (isImage() || isVideo())
         && request.resource.size <= 50 * 1024 * 1024;
+      allow update, delete: if false;
     }
 
     // Community feed media: photos up to 5 MB, short videos up to 25 MB.

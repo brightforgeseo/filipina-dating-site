@@ -17,6 +17,15 @@ npm run build               # static build → dist/
 npm run preview
 ```
 
+## Tests
+```bash
+npm run build && npm test     # checks the built pages plus the sign-up, age and deletion guards
+npm run test:rules            # Firestore and Storage rules against the local emulators
+```
+`npm run test:rules` needs Java 21 and, outside this repo, `firebase-tools`, `@firebase/rules-unit-testing` and `firebase` (see the `rules` job in `.github/workflows/ci.yml` for the exact install). It uses a `demo-` project id, so it cannot reach the real project. CI runs both on every pull request.
+
+There is no test harness for `functions/` yet; CI only compiles it.
+
 ## Going live — operations checklist
 1. **Netlify**: connect this repo, branch `main` (build settings come from `netlify.toml`). Add the six `PUBLIC_FIREBASE_*` env vars (see `.env.example`) and trigger a deploy. `src/lib/firebase.ts` also carries the `filwest` web config as a fallback.
 2. **Firebase Auth**: enable Email/Password (and Google) sign-in; add `filipinawest.com`, `www.filipinawest.com`, and the `*.netlify.app` domain to Authorized domains.
@@ -25,7 +34,9 @@ npm run preview
    - *Manual*: paste `firestore.rules` into Firestore → Rules and `storage.rules` into Storage → Rules in the Firebase console, and republish whenever they change in this repo.
 4. **Support email**: `support@filipinawest.com` — set up forwarding at the domain registrar.
 5. **Reports queue**: member reports land in the Firestore `reports` collection (`status: open`) from both the web and mobile apps. Review them at `/admin` (moderation dashboard; access is granted by creating an `admins/{uid}` doc in Firestore) or in the console.
-6. **Smoke test**: two opposite-gender accounts → verify email → complete profiles with photos → swipe deck → match modal → chat (text + photo + Seen receipt) → Likes page → Community post with media → like/comment → block/report flows.
+6. **Functions**: `purgeDeletedUser` (clears a member's data when their login is deleted), the report scanners and the ban clean-up only work once the `default` functions codebase is deployed (Blaze plan). Until then account deletion relies on the browser clean-up alone and identity-check records stay behind.
+7. **Cross-app rules**: the rules in this repo are stricter than the copy in `filwest-dating-app/firebase`. Copy both files there first, then deploy once from one place.
+8. **Smoke test**: two opposite-gender accounts → verify email → complete profiles with photos → swipe deck → match modal → chat (text + photo + Seen receipt) → Likes page → Community post with media → like/comment → block/report flows.
 
 ## Paid gifts (Phase 2) — enabling coins & payouts
 Paid gifting ships dark. Free emoji gifts work until you flip it on. To go live with real money:

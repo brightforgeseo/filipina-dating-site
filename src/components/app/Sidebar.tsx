@@ -16,16 +16,16 @@ export default function Sidebar({ route, user, me }: { route: RouteKey; user: Us
   const changeLang = (next: Lang) => { setClientLang(next); window.location.reload(); };
 
   const desktopItems: { k: RouteKey; href: string; t: string; icon: React.ReactNode }[] = [
-    { k: 'browse', href: '/app', t: L.discover, icon: <Icon.Home size={16} /> },
-    { k: 'search', href: '/search', t: 'Search', icon: <Icon.Eye size={16} /> },
-    { k: 'foryou', href: '/app/foryou', t: L.foryou, icon: <Icon.Play size={16} /> },
-    { k: 'likes', href: '/app/likes', t: L.likes, icon: <Icon.Heart size={16} /> },
-    { k: 'live', href: '/app/live', t: L.live, icon: <Icon.Camera size={16} /> },
-    { k: 'community', href: '/app/community', t: L.community, icon: <Icon.Users size={16} /> },
-    { k: 'groups', href: '/app/community?tab=groups', t: L.groups, icon: <Icon.Shield size={0} /> },
-    { k: 'chat', href: '/app/messages', t: L.messages, icon: <Icon.Msg size={16} /> },
-    { k: 'profile', href: '/app/profile', t: L.myProfile, icon: <Icon.Eye size={16} /> },
-    { k: 'safety', href: '/safety', t: L.safety, icon: <Icon.Shield size={16} /> },
+    { k: 'browse', href: '/app/', t: L.discover, icon: <Icon.Home size={16} /> },
+    { k: 'search', href: '/search/', t: 'Search', icon: <Icon.Eye size={16} /> },
+    { k: 'foryou', href: '/app/foryou/', t: L.foryou, icon: <Icon.Play size={16} /> },
+    { k: 'likes', href: '/app/likes/', t: L.likes, icon: <Icon.Heart size={16} /> },
+    { k: 'live', href: '/app/live/', t: L.live, icon: <Icon.Camera size={16} /> },
+    { k: 'community', href: '/app/community/', t: L.community, icon: <Icon.Users size={16} /> },
+    { k: 'groups', href: '/app/community/?tab=groups', t: L.groups, icon: <Icon.Shield size={0} /> },
+    { k: 'chat', href: '/app/messages/', t: L.messages, icon: <Icon.Msg size={16} /> },
+    { k: 'profile', href: '/app/profile/', t: L.myProfile, icon: <Icon.Eye size={16} /> },
+    { k: 'safety', href: '/safety/', t: L.safety, icon: <Icon.Shield size={16} /> },
   ];
   // Groups shares the Users icon family; give it its own glyph.
   const groupsItem = desktopItems.find((i) => i.k === 'groups');
@@ -69,7 +69,7 @@ export default function Sidebar({ route, user, me }: { route: RouteKey; user: Us
             <option value="ceb">CEB</option>
           </select>
           <div className="flex gap-2.5 items-center">
-            <a href="/app/profile" aria-label={L.yourProfile} className="w-9 h-9 rounded-full flex items-center justify-center font-display font-semibold text-ink flex-shrink-0 max-md:w-8 max-md:h-8 bg-cover bg-center" style={me?.images?.[0] ? { backgroundImage: `url(${me.images[0]})` } : { background: 'var(--blush)' }}>
+            <a href="/app/profile/" aria-label={L.yourProfile} className="w-9 h-9 rounded-full flex items-center justify-center font-display font-semibold text-ink flex-shrink-0 max-md:w-8 max-md:h-8 bg-cover bg-center" style={me?.images?.[0] ? { backgroundImage: `url(${me.images[0]})` } : { background: 'var(--blush)' }}>
               {!me?.images?.[0] && initial}
             </a>
             <div className="flex-1 min-w-0 max-md:hidden">

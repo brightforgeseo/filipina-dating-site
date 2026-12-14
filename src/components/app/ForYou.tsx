@@ -51,7 +51,7 @@ export default function ForYou() {
 
   React.useEffect(() => {
     if (loading) return;
-    if (!user) { window.location.href = '/login'; return; }
+    if (!user) { window.location.href = '/login/'; return; }
     if (needsEmailVerification(user)) return;
     markOnline(user.uid);
     (async () => {
@@ -195,7 +195,7 @@ export default function ForYou() {
         ) : posts.length === 0 ? (
           <div className="h-screen flex flex-col items-center justify-center text-white gap-4 px-8 text-center">
             <div className="text-lg font-display font-semibold">{F.empty}</div>
-            <a href="/app/community" className="btn btn-primary">{F.goPost}</a>
+            <a href="/app/community/" className="btn btn-primary">{F.goPost}</a>
           </div>
         ) : (
           <div className="h-[100dvh] overflow-y-scroll snap-y snap-mandatory">
@@ -222,7 +222,7 @@ export default function ForYou() {
 
                   {/* Left: author + caption */}
                   <div className="absolute left-4 bottom-6 right-20 text-white md:left-1/2 md:-translate-x-[260px] md:w-[230px]">
-                    <a href={`/app/profile?id=${p.authorId}`} className="flex items-center gap-2.5 mb-2">
+                    <a href={`/app/profile/?id=${p.authorId}`} className="flex items-center gap-2.5 mb-2">
                       <span className="w-10 h-10 rounded-full bg-cover bg-center flex items-center justify-center font-display font-semibold border-2 border-white" style={p.authorPhoto ? { backgroundImage: `url(${p.authorPhoto})` } : { background: 'var(--blush)', color: 'var(--ink)' }}>
                         {!p.authorPhoto && (p.authorName?.[0] || '?')}
                       </span>
@@ -279,7 +279,7 @@ export default function ForYou() {
                   <div key={c.id} className="flex gap-2.5 items-start">
                     <span className="w-8 h-8 rounded-full flex items-center justify-center font-display font-semibold text-ink flex-shrink-0" style={{ background: 'var(--blush)' }}>{c.authorName?.[0]}</span>
                     <div className="bg-ivory rounded-2xl px-3.5 py-2 text-[13px] flex-1">
-                      <a href={`/app/profile?id=${c.authorId}`} className="font-semibold hover:text-coral">{c.authorName}</a>
+                      <a href={`/app/profile/?id=${c.authorId}`} className="font-semibold hover:text-coral">{c.authorName}</a>
                       <div className="leading-snug">{c.text}</div>
                     </div>
                   </div>

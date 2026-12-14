@@ -45,8 +45,8 @@ test('sign-up checks age and consent before an account is created', () => {
   assert.ok(submit1.indexOf('S.agreeError') < submit1.indexOf('signUpEmail('), 'consent checked before the account exists');
   const google = wizard.slice(wizard.indexOf('const googleSignup'));
   assert.ok(google.indexOf('S.agreeError') < google.indexOf('signInGoogle('), 'consent checked before Google sign-up');
-  assert.match(wizard, /href="\/terms"/);
-  assert.match(wizard, /href="\/privacy"/);
+  assert.match(wizard, /href="\/terms\/"/);
+  assert.match(wizard, /href="\/privacy\/"/);
   assert.doesNotMatch(wizard, /checked=\{true\}|defaultChecked/, 'consent box is never pre-ticked');
 });
 

@@ -33,7 +33,7 @@ export default function MatchModal({ match, d, onClose }: { match: MatchInfo; d:
         <h2 className="font-display font-bold text-[32px] m-0 mb-2 text-coral">{M.title}</h2>
         <p className="text-[15px] text-ink-soft mb-7">{M.body(match.name)}</p>
         <div className="flex flex-col gap-2.5">
-          <a href="/app/messages" className="btn btn-primary justify-center">
+          <a href="/app/messages/" className="btn btn-primary justify-center">
             <Icon.Send size={15} /> {M.send}
           </a>
           <button onClick={onClose} className="btn btn-ghost justify-center">{M.keep}</button>

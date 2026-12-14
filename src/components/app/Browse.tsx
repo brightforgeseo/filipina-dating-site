@@ -83,7 +83,7 @@ export default function Browse() {
   React.useEffect(() => {
     if (loading) return;
     if (!user) {
-      window.location.href = '/login';
+      window.location.href = '/login/';
       return;
     }
     if (needsEmailVerification(user)) return;
@@ -235,7 +235,7 @@ export default function Browse() {
               <span className="chip" style={{ background: 'rgba(255,255,255,0.92)', color: 'var(--muted)', border: 'none', padding: '3px 9px', fontSize: 10 }}>{B.activeRecently}</span>
             ) : null}
           </div>
-          <a href={`/app/profile?id=${p.id}`} className="absolute inset-x-0 bottom-0 p-6 text-white block" style={{ background: 'linear-gradient(transparent, rgba(0,0,0,0.65))' }}>
+          <a href={`/app/profile/?id=${p.id}`} className="absolute inset-x-0 bottom-0 p-6 text-white block" style={{ background: 'linear-gradient(transparent, rgba(0,0,0,0.65))' }}>
             <div className="font-display font-bold text-[34px] leading-none">{p.name}{p.age ? `, ${p.age}` : ''}</div>
             {!!profileLocation(p, (c) => d.options.countries[c] || c) && (
               <div className="text-[13px] mt-1.5 flex items-center gap-1 opacity-90">
@@ -364,7 +364,7 @@ export default function Browse() {
             <div className="grid grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-5 max-md:grid-cols-[repeat(auto-fill,minmax(160px,1fr))]">
               {visible.map((p) => (
                 <div key={p.id} className="bg-white border border-line rounded-2xl overflow-hidden flex flex-col transition hover:-translate-y-1 hover:shadow">
-                  <a href={`/app/profile?id=${p.id}`} className="aspect-[4/5] relative block" style={{ backgroundColor: 'var(--blush)', backgroundImage: p.images?.[0] ? `url(${p.images[0]})` : 'linear-gradient(135deg, var(--blush), var(--ivory-2))', backgroundSize: 'cover', backgroundPosition: 'center' }}>
+                  <a href={`/app/profile/?id=${p.id}`} className="aspect-[4/5] relative block" style={{ backgroundColor: 'var(--blush)', backgroundImage: p.images?.[0] ? `url(${p.images[0]})` : 'linear-gradient(135deg, var(--blush), var(--ivory-2))', backgroundSize: 'cover', backgroundPosition: 'center' }}>
                     {!p.images?.[0] && (
                       <div className="absolute inset-0 flex items-center justify-center font-display font-bold text-[80px] text-white/50">{p.name?.[0] || '?'}</div>
                     )}

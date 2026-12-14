@@ -63,7 +63,7 @@ export default function Chat() {
   React.useEffect(() => {
     if (loading) return;
     if (!user) {
-      window.location.href = '/login';
+      window.location.href = '/login/';
       return;
     }
     if (needsEmailVerification(user)) return;
@@ -312,7 +312,7 @@ export default function Chat() {
               <div className="p-8 text-center">
                 <div className="font-semibold mb-2">{C.emptyTitle}</div>
                 <div className="text-sm text-ink-soft mb-4">{C.emptyBody}</div>
-                <a href="/app" className="btn btn-primary btn-sm">{C.findMatches}</a>
+                <a href="/app/" className="btn btn-primary btn-sm">{C.findMatches}</a>
               </div>
             ) : (
               conversations.map((c) => (

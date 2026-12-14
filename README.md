@@ -22,7 +22,13 @@ npm run preview
 npm run build && npm test     # checks the built pages plus the sign-up, age and deletion guards
 npm run test:rules            # Firestore and Storage rules against the local emulators
 ```
-`npm run test:rules` needs Java 21 and, outside this repo, `firebase-tools`, `@firebase/rules-unit-testing` and `firebase` (see the `rules` job in `.github/workflows/ci.yml` for the exact install). It uses a `demo-` project id, so it cannot reach the real project. CI runs both on every pull request.
+`npm run test:rules` needs Java 21 and three packages kept outside this repo:
+```bash
+npm install --prefix ~/filwest-rules-tools firebase-tools@14 @firebase/rules-unit-testing@4 firebase@11
+export NODE_PATH=~/filwest-rules-tools/node_modules PATH=~/filwest-rules-tools/node_modules/.bin:$PATH
+npm run test:rules
+```
+It uses a `demo-` project id, so it cannot reach the real project. CI does not run either test command yet: `.github/workflows/ci.yml` still only type-checks and builds.
 
 There is no test harness for `functions/` yet; CI only compiles it.
 

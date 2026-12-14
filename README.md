@@ -40,9 +40,13 @@ There is no test harness for `functions/` yet; CI only compiles it.
    - *Manual*: paste `firestore.rules` into Firestore → Rules and `storage.rules` into Storage → Rules in the Firebase console, and republish whenever they change in this repo.
 4. **Support email**: `support@filipinawest.com` — set up forwarding at the domain registrar.
 5. **Reports queue**: member reports land in the Firestore `reports` collection (`status: open`) from both the web and mobile apps. Review them at `/admin` (moderation dashboard; access is granted by creating an `admins/{uid}` doc in Firestore) or in the console.
-6. **Functions**: `purgeDeletedUser` (clears a member's data when their login is deleted), the report scanners and the ban clean-up only work once the `default` functions codebase is deployed (Blaze plan). Until then account deletion relies on the browser clean-up alone and identity-check records stay behind.
-7. **Cross-app rules**: the rules in this repo are stricter than the copy in `filwest-dating-app/firebase`. Copy both files there first, then deploy once from one place.
-8. **Smoke test**: two opposite-gender accounts → verify email → complete profiles with photos → swipe deck → match modal → chat (text + photo + Seen receipt) → Likes page → Community post with media → like/comment → block/report flows.
+6. **Launch switches and legal details**:
+   - `src/config/legal.json` holds the company name, registered address and governing law shown on Terms and Privacy. While any is empty those pages show a marked placeholder and the build prints `LEGAL DETAILS MISSING`. Fill all three before going public.
+   - `PUBLIC_COINS_ENABLED` (Netlify env, default off) controls every coin screen on the website: wallet, buying coins, paid gifts, boosts. Leave it off for launch.
+   - Page addresses end in a slash (`/pricing/`), matching what Netlify serves. Use `localizePath()` or `withSlash()` from `src/i18n` for new links; a test fails the build on a slashless internal link.
+7. **Functions**: `purgeDeletedUser` (clears a member's data when their login is deleted), the report scanners and the ban clean-up only work once the `default` functions codebase is deployed (Blaze plan). Until then account deletion relies on the browser clean-up alone and identity-check records stay behind.
+8. **Cross-app rules**: the rules in this repo are stricter than the copy in `filwest-dating-app/firebase`. Copy both files there first, then deploy once from one place.
+9. **Smoke test**: two opposite-gender accounts → verify email → complete profiles with photos → swipe deck → match modal → chat (text + photo + Seen receipt) → Likes page → Community post with media → like/comment → block/report flows.
 
 ## Paid gifts (Phase 2) — enabling coins & payouts
 Paid gifting ships dark. Free emoji gifts work until you flip it on. To go live with real money:

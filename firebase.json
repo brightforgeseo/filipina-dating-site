@@ -13,5 +13,11 @@
       "runtime": "nodejs20",
       "predeploy": ["npm --prefix functions run build"]
     }
-  ]
+  ],
+  "emulators": {
+    "firestore": { "host": "127.0.0.1", "port": 18080 },
+    "storage": { "host": "127.0.0.1", "port": 19199 },
+    "ui": { "enabled": false },
+    "singleProjectMode": false
+  }
 }

@@ -23,7 +23,7 @@ export default function Verify() {
   React.useEffect(() => {
     if (loading) return;
     if (!user) {
-      window.location.href = '/login';
+      window.location.href = '/login/';
       return;
     }
     getVerification(user.uid)
@@ -64,7 +64,7 @@ export default function Verify() {
   return (
     <div className="min-h-screen bg-ivory">
       <div className="max-w-lg mx-auto px-5 py-8">
-        <a href="/app/profile" className="text-sm text-muted hover:text-coral">← Back to profile</a>
+        <a href="/app/profile/" className="text-sm text-muted hover:text-coral">← Back to profile</a>
         <h1 className="font-display font-bold text-4xl tracking-[-0.02em] mt-3 mb-1">Get verified</h1>
         <p className="text-ink-soft text-sm mb-6">
           Verified members build trust and stand out. Your documents are private and reviewed by our team.
@@ -81,7 +81,7 @@ export default function Verify() {
                 ? 'Your badge is now visible on your profile.'
                 : "We're reviewing your documents — this usually takes under 24 hours."}
             </div>
-            <a href="/app/profile" className="btn btn-primary btn-sm mt-4 inline-block">Back to profile</a>
+            <a href="/app/profile/" className="btn btn-primary btn-sm mt-4 inline-block">Back to profile</a>
           </div>
         ) : (
           <div className="flex flex-col gap-4">

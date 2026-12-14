@@ -27,7 +27,7 @@ export default function Likes() {
   React.useEffect(() => {
     if (loading) return;
     if (!user) {
-      window.location.href = '/login';
+      window.location.href = '/login/';
       return;
     }
     if (needsEmailVerification(user)) return;
@@ -105,13 +105,13 @@ export default function Likes() {
             likers!.length === 0 ? (
               <div className="text-center py-24">
                 <div className="font-display font-semibold text-2xl mb-2">{L.emptyLiked}</div>
-                <a href="/app" className="btn btn-primary mt-4">{L.goDiscover}</a>
+                <a href="/app/" className="btn btn-primary mt-4">{L.goDiscover}</a>
               </div>
             ) : (
               <div className="grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-5 max-md:grid-cols-[repeat(auto-fill,minmax(160px,1fr))]">
                 {likers!.map((l) => (
                   <div key={l.profile.id} className="bg-white border border-line rounded-2xl overflow-hidden flex flex-col">
-                    <a href={`/app/profile?id=${l.profile.id}`} className="aspect-[4/5] relative block overflow-hidden" style={{ background: 'linear-gradient(135deg, var(--blush), var(--ivory-2))' }}>
+                    <a href={`/app/profile/?id=${l.profile.id}`} className="aspect-[4/5] relative block overflow-hidden" style={{ background: 'linear-gradient(135deg, var(--blush), var(--ivory-2))' }}>
                       {l.profile.images?.[0] ? (
                         <img src={l.profile.images[0]} alt={l.profile.name || ''} loading="lazy" className="absolute inset-0 w-full h-full object-cover" />
                       ) : (
@@ -142,13 +142,13 @@ export default function Likes() {
           ) : matches!.length === 0 ? (
             <div className="text-center py-24">
               <div className="font-display font-semibold text-2xl mb-2">{L.emptyMatches}</div>
-              <a href="/app" className="btn btn-primary mt-4">{L.goDiscover}</a>
+              <a href="/app/" className="btn btn-primary mt-4">{L.goDiscover}</a>
             </div>
           ) : (
             <div className="grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-5 max-md:grid-cols-[repeat(auto-fill,minmax(160px,1fr))]">
               {matches!.map((c) => (
                 <div key={c.matchId} className="bg-white border border-line rounded-2xl overflow-hidden flex flex-col">
-                  <a href={`/app/profile?id=${c.otherId}`} className="aspect-[4/5] relative block overflow-hidden" style={{ background: 'linear-gradient(135deg, var(--blush), var(--ivory-2))' }}>
+                  <a href={`/app/profile/?id=${c.otherId}`} className="aspect-[4/5] relative block overflow-hidden" style={{ background: 'linear-gradient(135deg, var(--blush), var(--ivory-2))' }}>
                     {c.otherPhoto ? (
                       <img src={c.otherPhoto} alt={c.otherName || ''} loading="lazy" className="absolute inset-0 w-full h-full object-cover" />
                     ) : (
@@ -159,7 +159,7 @@ export default function Likes() {
                     </div>
                   </a>
                   <div className="px-4 py-4">
-                    <a href="/app/messages" className="btn btn-primary btn-sm w-full justify-center">
+                    <a href="/app/messages/" className="btn btn-primary btn-sm w-full justify-center">
                       <Icon.Msg size={14} /> {L.message}
                       {c.unreadCount > 0 && <span className="text-[10px] bg-white text-coral px-1.5 py-0.5 rounded-full font-bold">{c.unreadCount}</span>}
                     </a>

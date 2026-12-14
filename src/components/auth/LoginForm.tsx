@@ -19,7 +19,7 @@ export default function LoginForm({ lang = 'en' }: { lang?: Lang }) {
     setBusy(true);
     try {
       await signInEmail(email, pw);
-      window.location.href = '/app';
+      window.location.href = '/app/';
     } catch (e: any) {
       setErr(humanizeAuthError(e, d));
     } finally {
@@ -48,7 +48,7 @@ export default function LoginForm({ lang = 'en' }: { lang?: Lang }) {
     setBusy(true);
     try {
       await signInGoogle();
-      window.location.href = '/app';
+      window.location.href = '/app/';
     } catch (e: any) {
       setErr(humanizeAuthError(e, d));
     } finally {

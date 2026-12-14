@@ -68,7 +68,7 @@ export default function SignupWizard({ lang = 'en' }: { lang?: Lang }) {
         unsub();
         if (!user) return;
         const existing = await getProfile(user.uid).catch(() => null);
-        if (existing && !needsOnboarding(existing)) { window.location.href = '/app'; return; }
+        if (existing && !needsOnboarding(existing)) { window.location.href = '/app/'; return; }
         prefill(existing, user.displayName?.split(' ')[0] || '');
         setAskIdentity(true);
         setStep(2);
@@ -141,7 +141,7 @@ export default function SignupWizard({ lang = 'en' }: { lang?: Lang }) {
           : {}),
         profileCompleted: true,
       });
-      window.location.href = '/app';
+      window.location.href = '/app/';
     } catch {
       setErr(d.auth.errors.profileSave);
     } finally {
@@ -159,7 +159,7 @@ export default function SignupWizard({ lang = 'en' }: { lang?: Lang }) {
       // rewriting `verified` on an existing doc is rejected by the rules.
       const existing = await getProfile(user.uid);
       if (existing && !needsOnboarding(existing) && existing.profileCompleted) {
-        window.location.href = '/app';
+        window.location.href = '/app/';
         return;
       }
       const googleName = user.displayName?.split(' ')[0] || '';
@@ -223,9 +223,9 @@ export default function SignupWizard({ lang = 'en' }: { lang?: Lang }) {
               <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} className="mt-0.5 h-4 w-4 shrink-0 accent-[#FF1493]" />
               <span>
                 {S.agreeA}
-                <a href="/terms" target="_blank" rel="noopener" className="text-coral font-semibold underline underline-offset-2">{S.agreeTerms}</a>
+                <a href="/terms/" target="_blank" rel="noopener" className="text-coral font-semibold underline underline-offset-2">{S.agreeTerms}</a>
                 {S.agreeB}
-                <a href="/privacy" target="_blank" rel="noopener" className="text-coral font-semibold underline underline-offset-2">{S.agreePrivacy}</a>
+                <a href="/privacy/" target="_blank" rel="noopener" className="text-coral font-semibold underline underline-offset-2">{S.agreePrivacy}</a>
                 {S.agreeC}
               </span>
             </label>
@@ -317,9 +317,9 @@ export default function SignupWizard({ lang = 'en' }: { lang?: Lang }) {
                 <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} className="mt-0.5 h-4 w-4 shrink-0 accent-[#FF1493]" />
                 <span>
                   {S.agreeA}
-                  <a href="/terms" target="_blank" rel="noopener" className="text-coral font-semibold underline underline-offset-2">{S.agreeTerms}</a>
+                  <a href="/terms/" target="_blank" rel="noopener" className="text-coral font-semibold underline underline-offset-2">{S.agreeTerms}</a>
                   {S.agreeB}
-                  <a href="/privacy" target="_blank" rel="noopener" className="text-coral font-semibold underline underline-offset-2">{S.agreePrivacy}</a>
+                  <a href="/privacy/" target="_blank" rel="noopener" className="text-coral font-semibold underline underline-offset-2">{S.agreePrivacy}</a>
                   {S.agreeC}
                 </span>
               </label>

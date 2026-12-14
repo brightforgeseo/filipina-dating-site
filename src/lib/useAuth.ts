@@ -36,7 +36,7 @@ export function useProfileGate(user: User | null, loading: boolean) {
     let cancelled = false;
     getProfile(user.uid)
       .then((p) => {
-        if (!cancelled && needsOnboarding(p)) window.location.href = '/signup?complete=1';
+        if (!cancelled && needsOnboarding(p)) window.location.href = '/signup/?complete=1';
       })
       .catch(() => {});
     return () => { cancelled = true; };

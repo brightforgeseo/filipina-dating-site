@@ -23,7 +23,7 @@ export default function Admin() {
   React.useEffect(() => {
     if (loading) return;
     if (!user) {
-      window.location.href = '/login';
+      window.location.href = '/login/';
       return;
     }
     isAdmin(user.uid).then(setAdmin);
@@ -74,7 +74,7 @@ export default function Admin() {
         <div className="text-4xl mb-2">🔒</div>
         <div className="font-display font-bold text-xl">Admins only</div>
         <div className="text-sm text-ink-soft mt-1">Your account isn’t on the moderator allowlist.</div>
-        <a href="/app" className="btn btn-primary btn-sm mt-4">Back to app</a>
+        <a href="/app/" className="btn btn-primary btn-sm mt-4">Back to app</a>
       </div>
     );
   }
@@ -86,7 +86,7 @@ export default function Admin() {
       <div className="max-w-3xl mx-auto px-5 py-8">
         <div className="flex items-center justify-between">
           <h1 className="font-display font-bold text-3xl tracking-[-0.02em]">Moderation</h1>
-          <a href="/app" className="text-sm text-muted hover:text-coral">← App</a>
+          <a href="/app/" className="text-sm text-muted hover:text-coral">← App</a>
         </div>
 
         {/* Reports queue */}
@@ -104,7 +104,7 @@ export default function Admin() {
                   {r.kind && <span className="chip">{r.kind}</span>}
                 </div>
                 <div className="text-sm mt-2">
-                  Target: <a href={`/app/profile?id=${r.targetId}`} className="text-coral underline underline-offset-2">{r.targetId}</a>
+                  Target: <a href={`/app/profile/?id=${r.targetId}`} className="text-coral underline underline-offset-2">{r.targetId}</a>
                   {r.reporterId && r.reporterId !== 'system' && <span className="text-muted"> · by {r.reporterId}</span>}
                 </div>
                 {(r.snippet || r.messageText || r.details) && (
@@ -135,7 +135,7 @@ export default function Admin() {
             {bans.map((b) => (
               <div key={b.id} className="card p-3 flex items-center justify-between gap-3">
                 <div className="text-sm min-w-0">
-                  <a href={`/app/profile?id=${b.id}`} className="text-coral underline underline-offset-2 break-all">{b.id}</a>
+                  <a href={`/app/profile/?id=${b.id}`} className="text-coral underline underline-offset-2 break-all">{b.id}</a>
                   {b.reason && <span className="text-muted"> · {b.reason}</span>}
                 </div>
                 <button onClick={() => run(`unban-${b.id}`, () => unbanUser(b.id))} disabled={busy === `unban-${b.id}`} className="btn btn-ghost btn-sm flex-shrink-0">

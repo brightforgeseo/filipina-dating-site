@@ -35,9 +35,15 @@ export function parsePath(pathname: string): { lang: Lang; base: string } {
   return { lang: 'en', base: p || '/' };
 }
 
+// Page addresses always end in a slash: that is the form the host serves, and
+// anything else costs a redirect. '/pricing' -> '/pricing/', '/' -> '/'.
+export function withSlash(path: string): string {
+  return path.endsWith('/') ? path : `${path}/`;
+}
+
 export function localizePath(base: string, lang: Lang): string {
   const [path, hash] = base.split('#');
-  const prefixed = lang === 'en' ? path : `/${lang}${path === '/' ? '/' : path}`;
+  const prefixed = withSlash(lang === 'en' ? path : `/${lang}${path === '/' ? '' : path}`);
   return hash ? `${prefixed}#${hash}` : prefixed;
 }
 

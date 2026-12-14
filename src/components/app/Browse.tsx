@@ -10,6 +10,7 @@ import { recordSwipe, getSwipedIds, getTodaySuperLikeCount, FREE_SUPER_LIKES_PER
 import { getBlockedIds } from '../../lib/blocking';
 import { markOnline } from '../../lib/presence';
 import { activateBoost, BOOST_PACKAGES, boostMsLeft } from '../../lib/boost';
+import { COINS_ENABLED } from '../../lib/features';
 import { useLang } from '../../i18n/react';
 import { COUNTRY_OPTIONS } from '../../lib/constants';
 
@@ -260,7 +261,8 @@ export default function Browse() {
               <div className="text-[13px] text-muted mt-1">{B.sub}</div>
             </div>
             <div className="flex gap-2 items-center flex-wrap text-[13px]">
-              <button
+{COINS_ENABLED && (
+                            <button
                 onClick={() => setBoostOpen(true)}
                 className="px-3 py-2 rounded-xl border font-medium flex items-center gap-1.5"
                 style={boostActive
@@ -270,6 +272,7 @@ export default function Browse() {
               >
                 ⚡ {boostActive ? `Boosted · ${boostMinsLeft}m` : 'Boost'}
               </button>
+              )}
               <div className="flex rounded-xl border border-line overflow-hidden mr-1" role="group">
                 <button onClick={() => switchView('deck')} className={`px-3 py-2 text-[12px] font-medium ${view === 'deck' ? 'text-white' : 'bg-white text-ink-soft hover:bg-ivory'}`} style={view === 'deck' ? { background: 'var(--coral)' } : {}}>{B.viewCards}</button>
                 <button onClick={() => switchView('grid')} className={`px-3 py-2 text-[12px] font-medium ${view === 'grid' ? 'text-white' : 'bg-white text-ink-soft hover:bg-ivory'}`} style={view === 'grid' ? { background: 'var(--coral)' } : {}}>{B.viewGrid}</button>
@@ -398,7 +401,7 @@ export default function Browse() {
       </main>
       {match && <MatchModal match={match} d={d} onClose={() => setMatch(null)} />}
 
-      {boostOpen && (
+      {COINS_ENABLED && boostOpen && (
         <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-6" onClick={() => !boosting && setBoostOpen(false)}>
           <div className="card p-6 max-w-sm w-full" onClick={(e) => e.stopPropagation()}>
             <div className="text-center mb-4">

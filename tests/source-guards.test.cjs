@@ -71,3 +71,72 @@ test('account deletion also clears identity-check files and community content', 
   const account = read('src/lib/account.ts');
   for (const needle of ['verification/${userId}', "'posts'", "'follows'", "'groupMembers'", "'blocks'"]) assert.ok(account.includes(needle), needle);
 });
+
+// ---- Launch defaults: coins off, email confirmed first, no web paywall ----
+test('coins are off unless PUBLIC_COINS_ENABLED is exactly "true"', () => {
+  assert.match(read('src/lib/features.ts'), /COINS_ENABLED = import\.meta\.env\.PUBLIC_COINS_ENABLED === 'true'/);
+  const wallet = read('src/lib/wallet.ts');
+  const paid = wallet.slice(wallet.indexOf('export async function isPaidGiftsEnabled'));
+  assert.ok(paid.indexOf('if (!COINS_ENABLED) return false;') < paid.indexOf('firebase()'), 'site flag is checked before Firestore');
+  assert.match(wallet, /startCoinCheckout[\s\S]{0,120}coins-disabled/);
+  assert.match(read('src/lib/boost.ts'), /activateBoost[\s\S]{0,120}coins-disabled/);
+  const browse = read('src/components/app/Browse.tsx');
+  assert.match(browse, /\{COINS_ENABLED && \(\s*<button\s+onClick=\{\(\) => setBoostOpen\(true\)\}/);
+  assert.match(browse, /\{COINS_ENABLED && boostOpen && \(/);
+  assert.match(read('.env.example'), /^PUBLIC_COINS_ENABLED=false$/m);
+});
+test('every coin screen opens only through the paid-mode switch', () => {
+  // Wallet chip, buy dialog and coin prices all hang off paidMode, which the flag forces to false.
+  const community = read('src/components/app/Community.tsx');
+  assert.match(community, /\{paidMode && \(\s*<>\s*<button\s+onClick=\{\(\) => setShowBuy\(true\)\}/);
+  assert.equal((community.match(/setShowBuy\(true\)/g) || []).length <= 3, true);
+  for (const name of ['Community', 'Live', 'ProfileView', 'ForYou']) {
+    assert.match(read(`src/components/app/${name}.tsx`), /isPaidGiftsEnabled\(\)\.then/, name);
+  }
+});
+test('every app screen waits for a confirmed email address', () => {
+  for (const name of ['Browse', 'ForYou', 'Likes', 'Chat', 'Community', 'Live', 'ProfileView', 'Search', 'Verify']) {
+    assert.match(read(`src/components/app/${name}.tsx`), /needsEmailVerification\(user\)\) return <VerifyEmail user=\{user\} \/>/, name);
+  }
+});
+test('verify-email screen has a resend cooldown and checks by itself', () => {
+  const screen = read('src/components/app/VerifyEmail.tsx');
+  assert.match(screen, /RESEND_COOLDOWN_SECONDS = 60/);
+  assert.match(screen, /disabled=\{busy \|\| wait > 0\}/);
+  assert.match(screen, /if \(busy \|\| secondsLeft\(\) > 0\) return;/);
+  assert.match(screen, /setInterval\(quietCheck, 5000\)/);
+  for (const lang of ['en', 'tl', 'ceb']) {
+    const v = dict(lang).app.verify;
+    assert.match(v.resendIn(42), /42/, lang);
+    for (const key of ['body2', 'spamHint', 'continueCta', 'wrongEmail', 'errTooMany', 'errNotYet']) assert.doesNotMatch(v[key], /—/, `${lang}.${key}`);
+  }
+});
+test('the website only reads the app subscription, and sells nothing', () => {
+  const sub = read('src/lib/subscription.ts');
+  assert.match(sub, /getDoc\(doc\(db, 'subscriptions', userId\)\)/);
+  assert.doesNotMatch(sub, /setDoc|updateDoc|addDoc|deleteDoc|httpsCallable/);
+  for (const lang of ['en', 'tl', 'ceb']) assert.equal(typeof dict(lang).app.profile.membershipNote, 'string', lang);
+});
+
+// ---- Legal identity: one file, marked placeholders, nothing invented ----
+test('Terms and Privacy show each legal detail from the one config file, or a marked placeholder', () => {
+  const details = JSON.parse(read('src/config/legal.json'));
+  const terms = read('dist/terms/index.html');
+  const privacy = read('dist/privacy/index.html');
+  for (const [field, pages] of Object.entries({ companyName: [terms, privacy], registeredAddress: [terms, privacy], governingLaw: [terms] })) {
+    const value = String(details[field] ?? '').trim();
+    for (const page of pages) {
+      if (value) {
+        assert.ok(page.includes(`data-legal-detail="${field}"`), field);
+        assert.ok(!page.includes(`data-legal-placeholder="${field}"`), field);
+      } else {
+        assert.ok(page.includes(`data-legal-placeholder="${field}"`), `${field} placeholder`);
+      }
+    }
+  }
+  assert.match(read('astro.config.mjs'), /LEGAL DETAILS MISSING/);
+});
+test('pages load no fonts from Google', () => {
+  assert.doesNotMatch(read('src/styles/globals.css'), /fonts\.googleapis|fonts\.gstatic/);
+  assert.doesNotMatch(read('dist/index.html') + read('dist/app/index.html'), /fonts\.googleapis|fonts\.gstatic/);
+});

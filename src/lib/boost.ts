@@ -1,5 +1,6 @@
 import { httpsCallable } from 'firebase/functions';
 import { firebase } from './firebase';
+import { COINS_ENABLED } from './features';
 
 // Keep in sync with the app (utils/boost.ts) and functions/src/index.ts.
 export const BOOST_PACKAGES = [
@@ -11,6 +12,7 @@ export const BOOST_PACKAGES = [
 
 /** Spend coins to boost the signed-in member. Returns the new boostedUntil (ms). */
 export async function activateBoost(packageId: string): Promise<number> {
+  if (!COINS_ENABLED) throw new Error('coins-disabled');
   const { functions } = firebase();
   const fn = httpsCallable<{ packageId: string }, { boostedUntil: number }>(functions, 'activateBoost');
   const res = await fn({ packageId });

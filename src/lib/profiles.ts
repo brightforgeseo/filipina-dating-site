@@ -77,8 +77,18 @@ function profileFromDoc(id: string, data: Record<string, any>): Profile {
   // The Firestore document ID is the user's real profile ID. Never allow a
   // persisted `id` field inside the document body to override it, or two
   // different profiles can render/link/swipe as the same person.
-  const { id: _ignoredId, ...profileData } = data;
-  return { ...(profileData as any), id };
+  const { id: _ignoredId, lastName: _ignoredSurname, ...profileData } = data;
+  return { ...(profileData as any), name: publicName(data, ''), id };
+}
+
+// The name other members see: the first name only, never a surname. Older
+// app profiles hold "First Last" in `name` and the first name in `firstName`,
+// so `firstName` wins when it is there. Same rule as the app (utils/names.ts).
+export function publicName(p: { firstName?: unknown; name?: unknown } | null | undefined, fallback = 'Member'): string {
+  const first = typeof p?.firstName === 'string' ? p.firstName.trim() : '';
+  if (first) return first;
+  const name = typeof p?.name === 'string' ? p.name.trim() : '';
+  return name || fallback;
 }
 
 export async function getProfile(userId: string): Promise<Profile | null> {
@@ -97,6 +107,10 @@ export async function saveProfile(userId: string, data: Partial<Profile>) {
   const payload: Record<string, any> = Object.fromEntries(
     Object.entries(data).filter(([k, v]) => k !== 'id' && v !== undefined)
   );
+  // The public profile holds a first name only. `firstName` is kept in step
+  // because the app reads it first; a surname is never stored here.
+  delete payload.lastName;
+  if (typeof payload.name === 'string') payload.firstName = payload.name;
   payload.lastActive = serverTimestamp();
 
   if (!payload.createdAt) {

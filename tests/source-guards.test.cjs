@@ -140,3 +140,100 @@ test('pages load no fonts from Google', () => {
   assert.doesNotMatch(read('src/styles/globals.css'), /fonts\.googleapis|fonts\.gstatic/);
   assert.doesNotMatch(read('dist/index.html') + read('dist/app/index.html'), /fonts\.googleapis|fonts\.gstatic/);
 });
+
+// ---- Shared contract with the mobile app (joint round, 14 December 2026) ----
+const code = file => read(file).replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+
+test('likes are stored under the fixed {from}_{to} id and the website never creates a match', () => {
+  const src = code('src/lib/matching.ts');
+  assert.match(src, /setDoc\(doc\(db, 'swipes', swipeId\(fromUserId, toUserId\)\)/);
+  assert.doesNotMatch(src, /addDoc/);
+  assert.doesNotMatch(src, /setDoc\(doc\(db, 'matches'/);
+  assert.equal(load('src/lib/matching.ts').swipeId('a', 'b'), 'a_b');
+});
+
+test('the website never writes subscription or credit records', () => {
+  const walk = dir => fs.readdirSync(path.join(root, dir), { withFileTypes: true }).flatMap(e =>
+    e.isDirectory() ? walk(`${dir}/${e.name}`) : /\.(ts|tsx|astro)$/.test(e.name) ? [`${dir}/${e.name}`] : []);
+  for (const file of walk('src')) {
+    const src = code(file);
+    for (const name of ['subscriptions', 'credits']) {
+      if (!src.includes(`'${name}'`)) continue;
+      assert.doesNotMatch(src, new RegExp(`(setDoc|updateDoc|addDoc|deleteDoc|batch\\.(set|update))\\([^;]*'${name}'`), `${file} writes ${name}`);
+    }
+  }
+});
+
+test('a call is only joined with a token from the server', () => {
+  const agora = code('src/lib/agora.ts');
+  assert.match(agora, /client\.join\(opts\.token\.appId, opts\.token\.channelName, opts\.token\.token, opts\.token\.uid\)/);
+  assert.doesNotMatch(agora, /client\.join\([^)]*null/);
+  assert.equal((agora.match(/client\.join\(/g) || []).length, 1);
+  const overlay = code('src/components/app/CallOverlay.tsx');
+  assert.ok(overlay.indexOf('fetchCallToken(callId)') > -1 && overlay.indexOf('fetchCallToken(callId)') < overlay.indexOf('joinCall({'));
+  assert.match(read('src/lib/calls.ts'), /Video calling is not switched on yet/);
+  assert.match(code('src/lib/calls.ts'), /httpsCallable<[^>]*>\(functions, 'getCallToken'\)/);
+});
+
+test('other members only ever see a first name', () => {
+  const { publicName } = load('src/lib/profiles.ts');
+  assert.equal(publicName({ firstName: 'Maria', name: 'Maria Santos' }), 'Maria');
+  assert.equal(publicName({ name: 'Ana' }), 'Ana');
+  assert.equal(publicName({}, 'Member'), 'Member');
+  const profiles = code('src/lib/profiles.ts');
+  assert.match(profiles, /delete payload\.lastName/);
+  assert.doesNotMatch(code('src/components/auth/SignupWizard.tsx'), /lastName|surname/i);
+  const fn = code('functions/src/index.ts');
+  assert.match(fn, /name: publicName\(p\)/);
+  assert.doesNotMatch(fn, /lastName/);
+});
+
+test('reports use the shape the app and the moderation queue expect', () => {
+  const src = code('src/lib/reports.ts');
+  for (const field of ['reporterId', 'targetId', 'reportedUserId', 'reason', 'category', 'details', "status: 'open'", "source: 'web'", 'createdAt', 'timestamp']) {
+    assert.ok(src.includes(field), field);
+  }
+});
+
+test('the two rules files are the shared ones and the email and paywall switches default to off', () => {
+  const rules = read('firestore.rules');
+  assert.match(rules, /data\.get\('emailVerifiedEnforced', false\) == true/);
+  assert.match(rules, /data\.get\('paywallEnforced', false\) == true/);
+  assert.match(rules, /match \/subscriptions\/\{userId\} \{\s+allow read: if isOwner\(userId\);\s+allow write: if false;/);
+});
+
+test('functions limit how often a member can call them, and App Check is wired but not enforced', () => {
+  const fn = code('functions/src/index.ts');
+  assert.equal((fn.match(/await limitCalls\(uid, '/g) || []).length, 7);
+  assert.match(fn, /process\.env\.APP_CHECK_ENFORCED === 'true'/);
+  assert.doesNotMatch(fn, /enforceAppCheck:\s*true/);
+  assert.match(code('src/lib/firebase.ts'), /if \(!APPCHECK_SITE_KEY/);
+});
+
+// The app's functions live in the `app` codebase of the same Firebase project.
+// A name used there must never be exported here, or one deploy would fight the other.
+const APP_FUNCTIONS = ['deleteAccount', 'getCallToken', 'onNewCall', 'onNewComment', 'onNewFollow', 'onNewMatch', 'onNewMessage', 'onNewReport', 'onNewSwipe', 'onPostGift', 'onProfileGift', 'onStreamGift', 'onSwipeChanged', 'onVerificationApproved', 'revenueCatWebhook'];
+const WEBSITE_FUNCTIONS = ['activateBoost', 'createCoinCheckout', 'onUserBanned', 'purgeDeletedUser', 'requestPayout', 'scanComment', 'scanMessage', 'scanPost', 'sendPaidGift', 'sendProfileGift', 'sendStreamGift', 'stripeWebhook', 'syncPostIndex', 'syncProfileIndex', 'translateText'];
+
+test('the website codebase exports exactly its own functions and none of the app\'s', () => {
+  const names = [...read('functions/src/index.ts').matchAll(/^export const (\w+)\b/gm)].map(m => m[1]).sort();
+  assert.deepEqual(names, WEBSITE_FUNCTIONS);
+  for (const name of names) assert.ok(!APP_FUNCTIONS.includes(name), name);
+  assert.equal(JSON.parse(read('firebase.json')).functions[0].codebase, 'default');
+  assert.match(JSON.parse(read('functions/package.json')).scripts.deploy, /--only functions:default$/);
+});
+
+test('the website functions never create matches, subscriptions or push notifications (the app codebase does)', () => {
+  const fn = code('functions/src/index.ts');
+  assert.doesNotMatch(fn, /collection\('matches'\)\.(add|doc\([^)]*\)\.(set|create))/);
+  assert.doesNotMatch(fn, /collection\('subscriptions'\)\.doc\([^)]*\)\.(set|update|create)/);
+  assert.doesNotMatch(fn, /messaging\(\)|expo-server-sdk/);
+});
+
+// The rules are one shared set. The same two checksums are pinned in the app
+// repo (tests/rules-mirror.test.cjs), so changing one copy alone fails a test.
+test('firestore.rules and storage.rules are the shared set, byte for byte', () => {
+  const sha = file => require('node:crypto').createHash('sha256').update(fs.readFileSync(path.join(root, file))).digest('hex');
+  assert.equal(sha('firestore.rules'), 'ee68534a6ab7d8fceb35e38df975da9698d77578fe588885d62d3e3187f099ab');
+  assert.equal(sha('storage.rules'), '2dd1e65137a6d18da4ac91b8565102232a74ea2992bd2e50c378f8af8ecb2886');
+});

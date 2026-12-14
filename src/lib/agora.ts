@@ -1,8 +1,11 @@
 /**
  * Thin wrapper over the Agora Web SDK for 1-on-1 calls. Lazy-loads the SDK so
- * it never touches the SSR/initial bundle. Joins with App-ID auth and no token,
- * matching the mobile app, so web and mobile peers meet in the same channel.
+ * it never touches the SSR/initial bundle. A call is only ever joined with a
+ * token from the server (getCallToken), using the seat number that token was
+ * issued for, exactly like the mobile app. There is no tokenless join.
  */
+import type { CallToken } from './calls';
+
 let AgoraRTCMod: any = null;
 
 async function getAgora(): Promise<any> {
@@ -19,8 +22,10 @@ export type AgoraSession = {
 };
 
 export async function joinCall(opts: {
-  appId: string;
-  channel: string;
+  /** From fetchCallToken. Required: we never join without one. */
+  token: CallToken;
+  /** Called when Agora says the token is about to run out. */
+  renewToken?: () => Promise<CallToken>;
   localEl: HTMLElement;
   remoteEl: HTMLElement;
   onRemoteJoined?: () => void;
@@ -43,7 +48,20 @@ export async function joinCall(opts: {
   });
   client.on('user-left', () => opts.onRemoteLeft?.());
 
-  await client.join(opts.appId, opts.channel, null, null);
+  if (!opts.token?.token || !opts.token.appId || !opts.token.channelName) {
+    throw new Error('call-token-required');
+  }
+  client.on('token-privilege-will-expire', async () => {
+    try {
+      const next = await opts.renewToken?.();
+      if (next?.token) await client.renewToken(next.token);
+    } catch {
+      /* the call ends when the token runs out */
+    }
+  });
+  client.on('token-privilege-did-expire', () => opts.onRemoteLeft?.());
+
+  await client.join(opts.token.appId, opts.token.channelName, opts.token.token, opts.token.uid);
 
   const [micTrack, camTrack] = await AgoraRTC.createMicrophoneAndCameraTracks();
   camTrack.play(opts.localEl);

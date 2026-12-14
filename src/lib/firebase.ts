@@ -3,6 +3,25 @@ import { getAuth, type Auth } from 'firebase/auth';
 import { getFirestore, type Firestore } from 'firebase/firestore';
 import { getStorage, type FirebaseStorage } from 'firebase/storage';
 import { getFunctions, type Functions } from 'firebase/functions';
+import { initializeAppCheck, ReCaptchaV3Provider } from 'firebase/app-check';
+
+// App Check proves a request comes from the real website. It is only switched
+// on here when a reCAPTCHA v3 site key is set, and it blocks nothing until
+// enforcement is turned on in the Firebase console (see README, "App Check").
+const APPCHECK_SITE_KEY = (import.meta.env.PUBLIC_APPCHECK_RECAPTCHA_SITE_KEY as string | undefined) || '';
+
+function startAppCheck(app: FirebaseApp) {
+  if (!APPCHECK_SITE_KEY || typeof window === 'undefined') return;
+  try {
+    initializeAppCheck(app, {
+      provider: new ReCaptchaV3Provider(APPCHECK_SITE_KEY),
+      isTokenAutoRefreshEnabled: true,
+    });
+  } catch (e) {
+    // Never let App Check stop the site from loading.
+    console.warn('[FilWest] App Check did not start', e);
+  }
+}
 
 const fallbackConfig = {
   apiKey: 'AIzaSyC9xZNXi3i1bHEObdOEd4S5E1GPfMj6Slg',
@@ -40,7 +59,9 @@ export function firebase() {
       );
       throw new Error('firebase-not-configured');
     }
-    _app = getApps().length ? getApps()[0] : initializeApp(config);
+    const fresh = getApps().length === 0;
+    _app = fresh ? initializeApp(config) : getApps()[0];
+    if (fresh) startAppCheck(_app);
     _auth = getAuth(_app);
     _db = getFirestore(_app);
     _storage = getStorage(_app);

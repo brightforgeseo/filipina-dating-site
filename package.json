@@ -11,7 +11,7 @@
     "preview": "astro preview",
     "astro": "astro",
     "test": "node --test tests/gap-article-integration.test.cjs tests/gap-commercial.test.cjs tests/gap-discoverability.test.cjs tests/launch-handler.test.mjs tests/launch-list.test.cjs tests/marketing-trust.test.cjs tests/private-test-render.test.cjs tests/source-guards.test.cjs && python3 tests/permissions.test.py",
-    "test:rules": "firebase emulators:exec --only firestore,storage --project demo-filwest-site \"node --test --test-concurrency=1 tests/private-beta-security.test.cjs tests/verification-privacy.test.cjs tests/rules/firestore-launch.test.cjs tests/rules/storage-launch.test.cjs\""
+    "test:rules": "firebase emulators:exec --only firestore,storage --project demo-filwest-site \"node --test --test-concurrency=1 tests/private-beta-security.test.cjs tests/verification-privacy.test.cjs tests/rules/firestore-launch.test.cjs tests/rules/storage-launch.test.cjs tests/rules/unified-contract.test.cjs\""
   },
   "dependencies": {
     "@astrojs/react": "^3.6.2",

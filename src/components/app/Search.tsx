@@ -1,5 +1,7 @@
 import React from 'react';
-import { useAuth } from '../../lib/useAuth';
+import VerifyEmail from './VerifyEmail';
+import { needsEmailVerification } from '../../lib/auth';
+import { useAuth, useProfileGate } from '../../lib/useAuth';
 import { getBlockedIds } from '../../lib/blocking';
 import {
   searchEnabled,
@@ -11,6 +13,7 @@ import {
 
 export default function Search() {
   const { user, loading } = useAuth();
+  useProfileGate(user, loading);
   const [q, setQ] = React.useState('');
   const [profiles, setProfiles] = React.useState<ProfileHit[]>([]);
   const [posts, setPosts] = React.useState<PostHit[]>([]);
@@ -21,7 +24,7 @@ export default function Search() {
   React.useEffect(() => {
     if (loading) return;
     if (!user) {
-      window.location.href = '/login';
+      window.location.href = '/login/';
       return;
     }
     getBlockedIds(user.uid).then((s) => (hiddenRef.current = s)).catch(() => {});
@@ -51,12 +54,14 @@ export default function Search() {
     return <div className="min-h-screen flex items-center justify-center bg-ivory text-muted">Loading…</div>;
   }
 
+  if (!loading && user && needsEmailVerification(user)) return <VerifyEmail user={user} />;
+
   return (
     <div className="min-h-screen bg-ivory">
       <div className="max-w-2xl mx-auto px-5 py-8">
         <div className="flex items-center justify-between mb-4">
           <h1 className="font-display font-bold text-3xl tracking-[-0.02em]">Search</h1>
-          <a href="/app" className="text-sm text-muted hover:text-coral">← App</a>
+          <a href="/app/" className="text-sm text-muted hover:text-coral">← App</a>
         </div>
 
         {!searchEnabled ? (
@@ -88,7 +93,7 @@ export default function Search() {
                         <h2 className="text-xs uppercase tracking-wide text-muted font-semibold mb-2">People</h2>
                         <div className="grid grid-cols-2 gap-3 mb-6 max-md:grid-cols-1">
                           {profiles.map((p) => (
-                            <a key={p.objectID} href={`/app/profile?id=${p.objectID}`} className="card p-3 flex items-center gap-3 hover:border-coral">
+                            <a key={p.objectID} href={`/app/profile/?id=${p.objectID}`} className="card p-3 flex items-center gap-3 hover:border-coral">
                               <div className="w-12 h-12 rounded-full bg-cover bg-center flex-shrink-0" style={p.image ? { backgroundImage: `url(${p.image})` } : { background: 'var(--blush)' }} />
                               <div className="min-w-0">
                                 <div className="font-semibold truncate">
@@ -107,7 +112,7 @@ export default function Search() {
                         <h2 className="text-xs uppercase tracking-wide text-muted font-semibold mb-2">Posts</h2>
                         <div className="flex flex-col gap-2">
                           {posts.map((p) => (
-                            <a key={p.objectID} href="/app/community" className="card p-3 hover:border-coral">
+                            <a key={p.objectID} href="/app/community/" className="card p-3 hover:border-coral">
                               <div className="text-sm font-semibold text-coral">{p.authorName}</div>
                               <div className="text-sm text-ink-soft line-clamp-2">{p.text}</div>
                             </a>

@@ -18,6 +18,12 @@ const { title = 'FilWest' } = Astro.props;
   <link rel="preconnect" href="https://firebasestorage.googleapis.com" crossorigin/>
 </head>
 <body>
+  <script is:inline>
+    try {
+      var l = localStorage.getItem('filwest.lang');
+      if (l === 'tl' || l === 'ceb') document.documentElement.lang = l;
+    } catch (e) {}
+  </script>
   <slot />
   <style is:global>
     /* Room for the fixed mobile bottom tab bar. */

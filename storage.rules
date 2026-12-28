@@ -18,6 +18,14 @@ service firebase.storage {
       return request.resource.contentType.matches('video/.*');
     }
 
+    // Chat media belongs to one conversation. This reads the match from
+    // Firestore, so the project needs the cross-service rules permission
+    // (the Firebase CLI offers to grant it on the first deploy).
+    function isMatchMember(matchId) {
+      return request.auth.uid == firestore.get(/databases/(default)/documents/matches/$(matchId)).data.user1Id
+        || request.auth.uid == firestore.get(/databases/(default)/documents/matches/$(matchId)).data.user2Id;
+    }
+
     // Web profile photos: profile_images/{uid}/...
     match /profile_images/{userId}/{allPaths=**} {
       allow read: if isSignedIn();
@@ -29,28 +37,41 @@ service firebase.storage {
 
     // Mobile profile photos: profile-images/{uid}/...
     match /profile-images/{userId}/{allPaths=**} {
-      allow read: if true;
+      // Single photos stay readable by link; only the owner can list a folder,
+      // so nobody can enumerate another member's uploads.
+      allow get: if true;
+      allow list: if isOwner(userId);
       allow write: if isOwner(userId)
         && isImage()
         && request.resource.size <= 5 * 1024 * 1024;
       allow delete: if isOwner(userId);
     }
 
-    // Photos sent in chat by web clients.
+    // Photos sent in chat by web clients. Private: only the sender can read
+    // or list the folder. The other member of the chat opens the photo through
+    // the download link stored in the message, which does not use these rules.
     match /chat_images/{userId}/{allPaths=**} {
-      allow read: if isSignedIn();
+      allow read: if isOwner(userId);
       allow write: if isOwner(userId)
         && isImage()
         && request.resource.size <= 5 * 1024 * 1024;
       allow delete: if isOwner(userId);
     }
 
-    // Mobile chat media: chat-media/{matchId}/...
+    // Chat media: chat-media/{matchId}/...
+    // Only the two people in the match can open or add a file. Files are
+    // write-once (nobody can overwrite or delete the other person's media
+    // from a client) and the folder cannot be listed. Account deletion
+    // removes files on the server.
     match /chat-media/{matchId}/{allPaths=**} {
-      allow read: if isSignedIn();
-      allow write: if isSignedIn()
+      allow get: if isSignedIn() && isMatchMember(matchId);
+      allow list: if false;
+      allow create: if isSignedIn()
+        && resource == null
+        && isMatchMember(matchId)
         && (isImage() || isVideo())
         && request.resource.size <= 50 * 1024 * 1024;
+      allow update, delete: if false;
     }
 
     // Community feed media: photos up to 5 MB, short videos up to 25 MB.

@@ -1,6 +1,6 @@
 import React from 'react';
 import { joinCall, type AgoraSession } from '../../lib/agora';
-import { AGORA_APP_ID, endCall, subscribeCall } from '../../lib/calls';
+import { CALL_MESSAGES, CallUnavailable, endCall, fetchCallToken, subscribeCall } from '../../lib/calls';
 
 export default function CallOverlay({
   callId,
@@ -17,6 +17,8 @@ export default function CallOverlay({
   const remoteRef = React.useRef<HTMLDivElement>(null);
   const sessionRef = React.useRef<AgoraSession | null>(null);
   const closedRef = React.useRef(false);
+  // Set when the server refused the call, so its message stays on screen.
+  const refusedRef = React.useRef(false);
   const [connected, setConnected] = React.useState(false);
   const [micOn, setMicOn] = React.useState(true);
   const [camOn, setCamOn] = React.useState(true);
@@ -36,9 +38,12 @@ export default function CallOverlay({
     (async () => {
       if (!localRef.current || !remoteRef.current) return;
       try {
+        // No token, no call: the server decides who may join.
+        const token = await fetchCallToken(callId);
+        if (cancelled) return;
         const session = await joinCall({
-          appId: AGORA_APP_ID,
-          channel: callId,
+          token,
+          renewToken: () => fetchCallToken(callId),
           localEl: localRef.current,
           remoteEl: remoteRef.current,
           onRemoteJoined: () => setConnected(true),
@@ -49,13 +54,19 @@ export default function CallOverlay({
           return;
         }
         sessionRef.current = session;
-      } catch {
-        setError('Could not access your camera or microphone.');
+      } catch (e) {
+        setError(e instanceof CallUnavailable ? e.message : CALL_MESSAGES.devices);
+        // A refused call must not keep ringing on the other side.
+        if (e instanceof CallUnavailable) {
+          refusedRef.current = true;
+          endCall(callId).catch(() => {});
+        }
       }
     })();
 
     // If the other side declines/ends (or the doc disappears), close too.
     const unsub = subscribeCall(callId, (c) => {
+      if (refusedRef.current) return;
       if (!c || c.status === 'ended' || c.status === 'declined' || c.status === 'missed') hangUp();
     });
 

@@ -1,0 +1,10 @@
+---
+// Prints one legal detail from src/config/legal.json, or a clearly marked
+// placeholder while it has not been filled in.
+import { LEGAL, LEGAL_PLACEHOLDERS, type LegalField } from '../config/legal';
+const { field } = Astro.props as { field: LegalField };
+const value = LEGAL[field];
+---
+{value
+  ? <span data-legal-detail={field}>{value}</span>
+  : <mark data-legal-placeholder={field} style="background:#FFF3CD;color:#7A5B00;padding:0 4px;border-radius:4px;font-weight:600">{LEGAL_PLACEHOLDERS[field]}</mark>}

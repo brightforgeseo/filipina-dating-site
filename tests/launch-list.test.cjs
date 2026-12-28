@@ -11,7 +11,7 @@ test('static launch form declares Netlify capture and minimal explicit consent',
   assert.match(html, /type="checkbox" name="launch-consent" value="yes" required/);
   assert.doesNotMatch(html, /name="launch-consent"[^>]*checked/);
   assert.match(html, /name="consent-version" value="launch-2026-09-24"/);
-  assert.match(html, /\/privacy#launch-list-privacy/);
+  assert.match(html, /\/privacy\/#launch-list-privacy/);
 });
 test('pre-launch homepage remains indexable with commercial title and canonical', () => {
   const html = read('dist/index.html');

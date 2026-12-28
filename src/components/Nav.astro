@@ -49,7 +49,8 @@ const switchBase = LOCALIZED_PATHS.includes(base) ? base : '/';
       const lang = el.value;
       const base = el.dataset.base || '/';
       try { localStorage.setItem('filwest.lang', lang); } catch {}
-      location.href = lang === 'en' ? base : `/${lang}${base === '/' ? '/' : base}`;
+      const path = lang === 'en' ? base : `/${lang}${base === '/' ? '' : base}`;
+      location.href = path.endsWith('/') ? path : `${path}/`;
     });
   });
 </script>

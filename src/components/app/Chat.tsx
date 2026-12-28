@@ -2,7 +2,7 @@ import React from 'react';
 import { Icon } from '../icons';
 import Sidebar from './Sidebar';
 import VerifyEmail from './VerifyEmail';
-import { useAuth } from '../../lib/useAuth';
+import { useAuth, useProfileGate } from '../../lib/useAuth';
 import { needsEmailVerification } from '../../lib/auth';
 import { getProfile, type Profile } from '../../lib/profiles';
 import { blockUser, getBlockedIds, unmatch } from '../../lib/blocking';
@@ -40,6 +40,7 @@ export default function Chat() {
   const C = d.app.chat;
   const time = d.app.time;
   const { user, loading } = useAuth();
+  useProfileGate(user, loading);
   const [me, setMe] = React.useState<Profile | null>(null);
   const [conversations, setConversations] = React.useState<Conversation[] | null>(null);
   const [openId, setOpenId] = React.useState<string | null>(null);
@@ -62,7 +63,7 @@ export default function Chat() {
   React.useEffect(() => {
     if (loading) return;
     if (!user) {
-      window.location.href = '/login';
+      window.location.href = '/login/';
       return;
     }
     if (needsEmailVerification(user)) return;
@@ -311,7 +312,7 @@ export default function Chat() {
               <div className="p-8 text-center">
                 <div className="font-semibold mb-2">{C.emptyTitle}</div>
                 <div className="text-sm text-ink-soft mb-4">{C.emptyBody}</div>
-                <a href="/app" className="btn btn-primary btn-sm">{C.findMatches}</a>
+                <a href="/app/" className="btn btn-primary btn-sm">{C.findMatches}</a>
               </div>
             ) : (
               conversations.map((c) => (
@@ -451,6 +452,7 @@ export default function Chat() {
                     value={text}
                     onChange={(e) => { setText(e.target.value); handleTyping(); }}
                     onKeyDown={(e) => e.key === 'Enter' && !sending && send()}
+                    maxLength={5000}
                     placeholder={C.typeMessage}
                     className="flex-1 px-4 py-3 border border-line rounded-full bg-ivory text-sm outline-none focus:border-coral"
                   />

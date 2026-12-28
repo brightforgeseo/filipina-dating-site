@@ -3,12 +3,13 @@ import { Icon } from '../icons';
 import { GiftButton, GiftInline } from './GiftButton';
 import Sidebar from './Sidebar';
 import { useAuth } from '../../lib/useAuth';
-import { getProfile, saveProfile, deleteProfile, profileLocation, type Profile } from '../../lib/profiles';
+import { getProfile, saveProfile, deleteProfile, profileLocation, type Profile, parseAdultAge } from '../../lib/profiles';
 import { recordSwipe } from '../../lib/matching';
 import { signOutUser, deleteAccount, needsEmailVerification } from '../../lib/auth';
 import { uploadProfileImage } from '../../lib/storage';
 import { blockUser } from '../../lib/blocking';
 import { needsReauthForDeletion, purgeAccountData } from '../../lib/account';
+import { getMembership, type Membership } from '../../lib/subscription';
 import { markOnline } from '../../lib/presence';
 import VerifyEmail from './VerifyEmail';
 import {
@@ -50,6 +51,7 @@ export default function ProfileView() {
   const [loadError, setLoadError] = React.useState<'rules' | null>(null);
   const [toast, setToast] = React.useState<string | null>(null);
   const [editing, setEditing] = React.useState(false);
+  const [membership, setMembership] = React.useState<Membership>(null);
   const [photoIdx, setPhotoIdx] = React.useState(0);
   const [report, setReport] = React.useState<ReportTarget | null>(null);
   const [followCounts, setFollowCounts] = React.useState<{ followers: number; following: number } | null>(null);
@@ -73,11 +75,12 @@ export default function ProfileView() {
   React.useEffect(() => {
     if (loading) return;
     if (!user) {
-      window.location.href = '/login';
+      window.location.href = '/login/';
       return;
     }
     if (needsEmailVerification(user)) return;
     markOnline(user.uid);
+    getMembership(user.uid).then(setMembership);
     (async () => {
       try {
         const mine = await getProfile(user.uid);
@@ -171,7 +174,7 @@ export default function ProfileView() {
       const res = await recordSwipe(user.uid, target.id, 'right');
       if (res.matched) {
         setToast(P.matchToast(res.matchedName || target.name));
-        setTimeout(() => (window.location.href = '/app/messages'), 1400);
+        setTimeout(() => (window.location.href = '/app/messages/'), 1400);
       } else {
         setToast(P.liked);
         setTimeout(() => setToast(null), 2200);
@@ -193,7 +196,7 @@ export default function ProfileView() {
         <main className="p-10 max-w-[640px]">
           <h1 className="font-display font-bold text-3xl mb-2">{loadError === 'rules' ? P.loadFailTitle : P.notFoundTitle}</h1>
           <p className="text-ink-soft">{loadError === 'rules' ? d.app.rulesHint : P.notFoundBody}</p>
-          <a href="/app" className="btn btn-primary mt-5">{P.backToDiscover}</a>
+          <a href="/app/" className="btn btn-primary mt-5">{P.backToDiscover}</a>
         </main>
       </div>
     );
@@ -229,7 +232,7 @@ export default function ProfileView() {
                   if (!window.confirm(P.blockConfirm(p.name))) return;
                   try {
                     await blockUser(user.uid, p.id);
-                    window.location.href = '/app';
+                    window.location.href = '/app/';
                   } catch {
                     setToast(P.blockFail);
                     setTimeout(() => setToast(null), 2200);
@@ -275,7 +278,7 @@ export default function ProfileView() {
           ) : (
             <>
             {userStreams?.[0]?.status === 'live' && (
-              <a href={`/app/live?id=${userStreams[0].id}`} className="mb-6 px-5 py-3.5 rounded-2xl text-white font-semibold flex items-center gap-3 shadow-lg" style={{ background: '#E0245E' }}>
+              <a href={`/app/live/?id=${userStreams[0].id}`} className="mb-6 px-5 py-3.5 rounded-2xl text-white font-semibold flex items-center gap-3 shadow-lg" style={{ background: '#E0245E' }}>
                 <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-white/25 animate-pulse">{d.app.live.liveBadge}</span>
                 {P.watchLive} <Icon.Arrow size={14} />
               </a>
@@ -339,7 +342,7 @@ export default function ProfileView() {
                         <div className="text-[12px] text-muted">{formatTime(s.createdAt, d.app.time)}</div>
                       </div>
                       {s.status === 'live' ? (
-                        <a href={`/app/live?id=${s.id}`} className="btn btn-sm text-white flex-shrink-0" style={{ background: '#E0245E' }}>
+                        <a href={`/app/live/?id=${s.id}`} className="btn btn-sm text-white flex-shrink-0" style={{ background: '#E0245E' }}>
                           {d.app.live.liveBadge} · {P.watchLive}
                         </a>
                       ) : (
@@ -375,7 +378,7 @@ export default function ProfileView() {
                 <div className="flex gap-2 mb-3 items-center flex-wrap">
                   {p.verified && <span className="chip chip-verified"><Icon.Shield size={11} />{P.verified}</span>}
                   {isMyProfile && !p.verified && (
-                    <a href="/verify" className="chip cursor-pointer hover:border-coral" title="Get verified">
+                    <a href="/verify/" className="chip cursor-pointer hover:border-coral" title="Get verified">
                       <Icon.Shield size={11} /> Get verified
                     </a>
                   )}
@@ -467,7 +470,7 @@ export default function ProfileView() {
                 )}
                 {!isMyProfile && (
                   <div className="flex gap-2.5 mt-6">
-                    <a href="/app" className="btn btn-ghost" aria-label={P.backToDiscover}><Icon.X size={14} /></a>
+                    <a href="/app/" className="btn btn-ghost" aria-label={P.backToDiscover}><Icon.X size={14} /></a>
                     <button onClick={like} className="btn btn-primary flex-1 justify-center">
                       <Icon.Heart size={14} filled /> {P.like}
                     </button>
@@ -483,6 +486,15 @@ export default function ProfileView() {
                       <div className="h-full rounded-full transition-all" style={{ width: `${completionPercent(p)}%`, background: 'var(--coral)' }} />
                     </div>
                     <div className="text-xs text-muted mt-2">{completionPercent(p) < 100 ? P.completionHint : P.howOthersSee}</div>
+                  </div>
+                )}
+                {isMyProfile && membership && (
+                  <div className="mt-6 rounded-xl border border-line px-4 py-3" data-membership={membership}>
+                    <div className="flex justify-between items-baseline text-[13px]">
+                      <span className="font-semibold">{P.membership}</span>
+                      <span className="chip chip-gold">{membership === 'vip' ? P.membershipVip : P.membershipStandard}</span>
+                    </div>
+                    <div className="text-xs text-muted mt-1.5">{P.membershipNote}</div>
                   </div>
                 )}
               </div>
@@ -559,7 +571,7 @@ function EditProfile({ profile, d, onSaved, onCancel }: { profile: Profile; d: D
       // Locked identity fields keep their stored values; only fields still
       // empty at signup can be filled in here.
       const finalName = nameLocked ? profile.name : name.trim();
-      const finalAge = ageLocked ? profile.age : Number(age) || undefined;
+      const finalAge = ageLocked ? profile.age : parseAdultAge(age) ?? undefined;
       const finalCity = cityLocked ? (profile.city || '') : city.trim();
       const finalCountry = countryLocked ? (profile.country || '') : country;
       const data: Partial<Profile> = {
@@ -758,7 +770,7 @@ function EditProfile({ profile, d, onSaved, onCancel }: { profile: Profile; d: D
           <button type="button" onClick={removeAccount} disabled={deleting || busy} className="text-sm text-coral font-semibold hover:underline underline-offset-2 disabled:opacity-60">
             {deleting ? E.deleting : E.deleteAccount}
           </button>
-          <div className="text-xs text-muted mt-1.5">{E.deleteNote1} <a href="/privacy" className="underline underline-offset-2">{E.privacyPolicy}</a> {E.deleteNote2}</div>
+          <div className="text-xs text-muted mt-1.5">{E.deleteNote1} <a href="/privacy/" className="underline underline-offset-2">{E.privacyPolicy}</a> {E.deleteNote2}</div>
         </div>
       </div>
     </form>

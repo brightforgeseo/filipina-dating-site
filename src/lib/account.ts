@@ -13,7 +13,10 @@ export function needsReauthForDeletion(): boolean {
 }
 
 // Best-effort purge of everything an account owns beyond the profile doc:
-// conversations/matches, swipes, push tokens, presence, and uploaded photos.
+// conversations/matches, swipes, posts, follows, group memberships, blocks,
+// push tokens, presence, uploaded photos and identity-check files.
+// The purgeDeletedUser Cloud Function repeats this server-side (and removes
+// what a browser is not allowed to delete) once the login itself is gone.
 // Each step is independent — a failure in one never blocks the others.
 export async function purgeAccountData(userId: string): Promise<void> {
   const { db, storage } = firebase();
@@ -36,11 +39,24 @@ export async function purgeAccountData(userId: string): Promise<void> {
     await Promise.all(swipes.docs.map((d) => deleteDoc(d.ref).catch(() => {})));
   }
 
+  // Community content and connections this member created. Rules let a
+  // member delete only their own documents, which is all we touch here.
+  const owned: Array<[string, string]> = [
+    ['posts', 'authorId'],
+    ['follows', 'followerId'],
+    ['groupMembers', 'userId'],
+    ['blocks', 'blockerId'],
+  ];
+  for (const [name, field] of owned) {
+    const snap = await getDocs(query(collection(db, name), where(field, '==', userId))).catch(() => null);
+    if (snap) await Promise.all(snap.docs.map((d) => deleteDoc(d.ref).catch(() => {})));
+  }
+
   await deleteDoc(doc(db, 'pushTokens', userId)).catch(() => {});
   await deleteDoc(doc(db, 'presence', userId)).catch(() => {});
 
   // Photos: both the web and mobile upload paths.
-  for (const folder of [`profile_images/${userId}`, `profile-images/${userId}`, `chat_images/${userId}`, `post_media/${userId}`]) {
+  for (const folder of [`profile_images/${userId}`, `profile-images/${userId}`, `chat_images/${userId}`, `post_media/${userId}`, `verification/${userId}`]) {
     try {
       const listing = await listAll(storageRef(storage, folder));
       await Promise.all(listing.items.map((i) => deleteObject(i).catch(() => {})));

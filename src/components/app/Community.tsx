@@ -4,7 +4,7 @@ import { GiftButton } from './GiftButton';
 import Sidebar from './Sidebar';
 import VerifyEmail from './VerifyEmail';
 import ReportDialog, { type ReportTarget } from './ReportDialog';
-import { useAuth } from '../../lib/useAuth';
+import { useAuth, useProfileGate } from '../../lib/useAuth';
 import { needsEmailVerification } from '../../lib/auth';
 import { getProfile, type Profile } from '../../lib/profiles';
 import { getBlockedIds } from '../../lib/blocking';
@@ -34,6 +34,7 @@ export default function Community() {
   const C = d.app.community;
   const time = d.app.time;
   const { user, loading } = useAuth();
+  useProfileGate(user, loading);
   const [me, setMe] = React.useState<Profile | null>(null);
   const [error, setError] = React.useState<'rules' | 'network' | null>(null);
   const [report, setReport] = React.useState<ReportTarget | null>(null);
@@ -115,7 +116,7 @@ export default function Community() {
   React.useEffect(() => {
     if (loading) return;
     if (!user) {
-      window.location.href = '/login';
+      window.location.href = '/login/';
       return;
     }
     if (needsEmailVerification(user)) return;
@@ -459,9 +460,9 @@ export default function Community() {
     return (
       <div key={p.id} className="bg-white border border-line rounded-2xl overflow-hidden">
         <div className="flex items-center gap-3 px-5 pt-4">
-          <a href={`/app/profile?id=${p.authorId}`} aria-label={C.viewProfile}>{avatar(p.authorName, p.authorPhoto)}</a>
+          <a href={`/app/profile/?id=${p.authorId}`} aria-label={C.viewProfile}>{avatar(p.authorName, p.authorPhoto)}</a>
           <div className="flex-1 min-w-0">
-            <a href={`/app/profile?id=${p.authorId}`} className="text-sm font-semibold hover:text-coral">{p.authorName}</a>
+            <a href={`/app/profile/?id=${p.authorId}`} className="text-sm font-semibold hover:text-coral">{p.authorName}</a>
             <div className="text-[11px] text-muted">
               {formatTime(p.createdAt, time)}
               {!fromGroup && p.groupName ? ` · ${p.groupName}` : ''}
@@ -531,7 +532,7 @@ export default function Community() {
               <div key={c.id} className="flex gap-2.5 items-start">
                 {avatar(c.authorName, undefined, 28)}
                 <div className="bg-ivory rounded-2xl px-3.5 py-2 text-[13px] flex-1">
-                  <a href={`/app/profile?id=${c.authorId}`} className="font-semibold hover:text-coral">{c.authorName}</a>
+                  <a href={`/app/profile/?id=${c.authorId}`} className="font-semibold hover:text-coral">{c.authorName}</a>
                   <div className="leading-snug">{c.text}</div>
                 </div>
               </div>
@@ -588,7 +589,7 @@ export default function Community() {
               <div className="text-[13px] text-muted mt-1">{C.sub}</div>
             </div>
             <div className="flex gap-2 items-center flex-wrap">
-              <a href="/app/live" className="btn btn-primary btn-sm">
+              <a href="/app/live/" className="btn btn-primary btn-sm">
                 <Icon.Camera size={14} /> {d.app.live.goLive}
               </a>
               {paidMode && (
@@ -651,7 +652,7 @@ export default function Community() {
                     {liveStreams.map((s) => (
                       <a
                         key={s.id}
-                        href={`/app/live?id=${s.id}`}
+                        href={`/app/live/?id=${s.id}`}
                         className="flex-shrink-0 w-[110px] rounded-2xl overflow-hidden relative aspect-[3/4] bg-cover bg-center flex flex-col justify-end p-2"
                         style={s.hostPhoto ? { backgroundImage: `url(${s.hostPhoto})` } : { background: 'linear-gradient(135deg, var(--blush), var(--coral))' }}
                       >
